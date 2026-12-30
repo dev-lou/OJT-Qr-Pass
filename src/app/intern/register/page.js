@@ -76,7 +76,6 @@ export default function InternRegister() {
                 <div className="auth-ghost" aria-hidden="true"><BrandMark size={230} /></div>
                 <Brand onDark size={42} subtitle="ISUFST Dingle · CICI" />
                 <div className="auth-brand-copy">
-                    <p className="eyebrow">Intern Registration</p>
                     <h2>Start your<br /><em>OJT record.</em></h2>
                     <p>Create your account once. Your QR pass, daily logbook and rendered hours are ready the moment you sign in.</p>
                 </div>
@@ -94,10 +93,14 @@ export default function InternRegister() {
 
                 <div className="auth-card fade-up">
                     <div className="auth-mobile-brand">
-                        <Brand size={40} subtitle="ISUFST Dingle · CICI" />
+                        <BrandMark size={36} />
+                        <span className="brand-text auth-mobile-title">
+                            <span className="brand-name">OJT Pass</span>
+                            <span className="brand-sub">ISUFST Dingle · CICI</span>
+                        </span>
+                        <div className="auth-mobile-toggle"><ThemeToggle /></div>
                     </div>
                     <div className="auth-heading">
-                        <p className="eyebrow">Intern Registration</p>
                         <h1>Create your pass.</h1>
                         <p>Set up your intern account in a few seconds.</p>
                     </div>
@@ -174,12 +177,8 @@ export default function InternRegister() {
                         Already have an account?{' '}
                         <button type="button" className="link-btn" onClick={() => router.push('/intern/login')}>Sign in</button>
                     </p>
-                    <div className="auth-note">
-                        <span>Instant pass</span>
-                        <span>No fees</span>
-                        <span>Private</span>
-                    </div>
                 </div>
+                <div className="auth-mobile-footer"><Credit /></div>
             </main>
         </div>
     )

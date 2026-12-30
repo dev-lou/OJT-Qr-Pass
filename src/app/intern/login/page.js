@@ -55,9 +55,14 @@ export default function InternLogin() {
                 <span className="auth-ring r1" aria-hidden="true" />
                 <span className="auth-ring r2" aria-hidden="true" />
                 <div className="auth-ghost" aria-hidden="true"><BrandMark size={230} /></div>
-                <Brand onDark size={42} subtitle="ISUFST Dingle · CICI" />
+                <Brand
+                    onDark
+                    size={42}
+                    subtitle="ISUFST Dingle · CICI"
+                    onMarkClick={() => router.push('/admin/login')}
+                    markLabel="Administrator sign in"
+                />
                 <div className="auth-brand-copy">
-                    <p className="eyebrow">Intern Portal</p>
                     <h2>Your hours,<br /><em>on the record.</em></h2>
                     <p>One pass for every check-in. Present your QR at the admin terminal and watch your OJT progress build in real time.</p>
                 </div>
@@ -76,10 +81,22 @@ export default function InternLogin() {
 
                 <div className="auth-card fade-up">
                     <div className="auth-mobile-brand">
-                        <Brand size={40} subtitle="ISUFST Dingle · CICI" />
+                        <button
+                            type="button"
+                            className="auth-logo-btn"
+                            onClick={() => router.push('/admin/login')}
+                            aria-label="Administrator sign in"
+                            title="Administrator sign in"
+                        >
+                            <BrandMark size={36} />
+                        </button>
+                        <span className="brand-text auth-mobile-title">
+                            <span className="brand-name">OJT Pass</span>
+                            <span className="brand-sub">ISUFST Dingle · CICI</span>
+                        </span>
+                        <div className="auth-mobile-toggle"><ThemeToggle /></div>
                     </div>
                     <div className="auth-heading">
-                        <p className="eyebrow">Intern Portal</p>
                         <h1>Welcome back.</h1>
                         <p>Sign in to continue tracking your training hours.</p>
                     </div>
@@ -141,16 +158,8 @@ export default function InternLogin() {
                         <button type="button" className="link-btn" onClick={() => router.push('/intern/register')}>Create your pass</button>
                     </p>
 
-                    <div className="auth-divider">or</div>
-                    <p className="auth-foot" style={{ marginTop: 12 }}>
-                        <button type="button" className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => router.push('/admin/login')}>Administrator sign in</button>
-                    </p>
-                    <div className="auth-note">
-                        <span>QR check-in</span>
-                        <span>Live hours</span>
-                        <span>Daily logbook</span>
-                    </div>
                 </div>
+                <div className="auth-mobile-footer"><Credit /></div>
             </main>
         </div>
     )

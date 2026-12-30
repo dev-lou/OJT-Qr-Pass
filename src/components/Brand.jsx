@@ -40,10 +40,16 @@ export function BrandMark({ size = 40, radius, className = '', style }) {
   )
 }
 
-export function Brand({ size = 38, subtitle = 'ISUFST · CICI', name = 'OJT Pass', onDark = false, className = '' }) {
+export function Brand({ size = 38, subtitle = 'ISUFST · CICI', name = 'OJT Pass', onDark = false, className = '', onMarkClick, markLabel = 'Open link' }) {
   return (
     <div className={`brand ${onDark ? 'on-dark' : ''} ${className}`}>
-      <BrandMark size={size} />
+      {onMarkClick ? (
+        <button type="button" className="brand-mark-btn" onClick={onMarkClick} aria-label={markLabel} title={markLabel}>
+          <BrandMark size={size} />
+        </button>
+      ) : (
+        <BrandMark size={size} />
+      )}
       <span className="brand-text">
         <span className="brand-name">{name}</span>
         <span className="brand-sub">{subtitle}</span>

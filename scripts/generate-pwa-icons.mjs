@@ -39,6 +39,7 @@ function iconSvg(size, glyphScale) {
 const standard = iconSvg(512, 11.6)
 await sharp(Buffer.from(standard)).png().toFile(path.join(outDir, 'icon-512.png'))
 await sharp(Buffer.from(standard)).resize(192, 192).png().toFile(path.join(outDir, 'icon-192.png'))
+await sharp(Buffer.from(standard)).resize(32, 32).png().toFile(path.join(outDir, 'icon-32.png'))
 await sharp(Buffer.from(standard)).resize(180, 180).png().toFile(path.join(outDir, 'apple-touch-icon.png'))
 // Maskable: glyph smaller so it stays inside the safe zone
 await sharp(Buffer.from(iconSvg(512, 9.6))).png().toFile(path.join(outDir, 'maskable-512.png'))

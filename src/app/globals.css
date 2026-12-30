@@ -1136,6 +1136,20 @@ button, input, select, textarea { font-family: inherit; }
 .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; color: inherit; }
 .brand-mark { display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; box-shadow: 0 10px 20px -10px rgba(138, 31, 53, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-mark-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.16s ease;
+}
+.brand-mark-btn:active { transform: scale(0.93); }
+.brand-mark-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .brand-name { font-weight: 600; font-size: 1.14rem; letter-spacing: -0.025em; color: var(--text); }
 .brand-sub { font-size: 0.58rem; color: var(--muted); font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
 .brand.on-dark .brand-name { color: #fff; }
@@ -1423,9 +1437,54 @@ button, input, select, textarea { font-family: inherit; }
 @media (max-width: 900px) {
   .auth { grid-template-columns: minmax(0, 1fr); }
   .auth-brand { display: none; }
-  .auth-main { justify-content: flex-start; padding-top: 84px; }
-  .auth-mobile-brand { display: flex; }
+  .auth-main { justify-content: flex-start; padding-top: 18px; }
+  .auth-corner { display: none; }
+  /* Pin the header row to the top, center the form block in the rest of the screen. */
+  .auth-card {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - 78px - env(safe-area-inset-bottom, 0px));
+    min-height: calc(100svh - 78px - env(safe-area-inset-bottom, 0px));
+    padding-top: 56px;
+  }
+  .auth-mobile-brand {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+  }
+  .auth-card > .auth-heading { margin-top: auto; text-align: center; }
+  .auth-card > :last-child { margin-bottom: auto; }
 }
+.auth-mobile-toggle { justify-self: end; display: flex; align-items: center; }
+.auth-mobile-footer { display: none; }
+@media (max-width: 900px) {
+  .auth-mobile-footer { display: block; width: 100%; margin-top: 4px; text-align: center; }
+  .auth-mobile-footer .credit { padding: 2px 0 0; gap: 10px; }
+  .auth-mobile-footer .credit-name { font-size: 0.92rem; }
+  .auth-mobile-footer .credit-kicker { font-size: 0.52rem; }
+}
+.auth-mobile-brand > svg, .auth-logo-btn { justify-self: start; }
+.auth-logo-btn {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.16s ease;
+}
+.auth-logo-btn:active { transform: scale(0.93); }
+.auth-logo-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.auth-mobile-title { justify-self: center; align-items: center; text-align: center; }
+.auth-mobile-title .brand-sub { white-space: nowrap; letter-spacing: 0.13em; }
 
 /* ─── Intern app ─────────────────────────────────────────────────────────── */
 
@@ -2313,7 +2372,7 @@ button, input, select, textarea { font-family: inherit; }
 
 /* Auth on phones */
 @media (max-width: 900px) {
-  .auth-main { padding: 78px 18px calc(32px + env(safe-area-inset-bottom)); }
+  .auth-main { padding: 18px 18px calc(32px + env(safe-area-inset-bottom)); }
   .auth-heading h1 { font-size: clamp(2rem, 9vw, 2.35rem); }
   .auth-card { max-width: 420px; }
 }
@@ -2537,7 +2596,7 @@ button, input, select, textarea { font-family: inherit; }
   .intern-nav-item { font-size: 0.56rem; letter-spacing: 0.03em; }
   .intern-nav-item svg { width: 20px; height: 20px; }
   .segmented button { padding: 0 6px; font-size: 0.68rem; }
-  .auth-main { padding: 70px 14px calc(28px + env(safe-area-inset-bottom)); }
+  .auth-main { padding: 14px 14px calc(36px + env(safe-area-inset-bottom)); }
   .picker-positioner .picker-title { font-size: 1.24rem; }
   .picker-positioner .month-cell { min-height: 52px; font-size: 0.9rem; }
 }

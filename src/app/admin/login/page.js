@@ -53,7 +53,6 @@ export default function AdminLogin() {
                 <div className="auth-ghost" aria-hidden="true"><BrandMark size={230} /></div>
                 <Brand onDark size={42} subtitle="ISUFST Dingle · CICI" />
                 <div className="auth-brand-copy">
-                    <p className="eyebrow">Administrator</p>
                     <h2>The whole desk,<br /><em>one view.</em></h2>
                     <p>Scan passes, manage interns and export official Daily Time Records — all from a single calm workspace.</p>
                 </div>
@@ -72,10 +71,14 @@ export default function AdminLogin() {
 
                 <div className="auth-card fade-up">
                     <div className="auth-mobile-brand">
-                        <Brand size={40} subtitle="Admin Console" />
+                        <BrandMark size={36} />
+                        <span className="brand-text auth-mobile-title">
+                            <span className="brand-name">OJT Pass</span>
+                            <span className="brand-sub">ISUFST Dingle · CICI</span>
+                        </span>
+                        <div className="auth-mobile-toggle"><ThemeToggle /></div>
                     </div>
                     <div className="auth-heading">
-                        <p className="eyebrow">Administrator</p>
                         <h1>Admin console.</h1>
                         <p>Sign in with your administrator email to continue.</p>
                     </div>
@@ -136,6 +139,7 @@ export default function AdminLogin() {
                         <button type="button" className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => router.push('/intern/login')}>Go to Intern Portal</button>
                     </p>
                 </div>
+                <div className="auth-mobile-footer"><Credit /></div>
             </main>
         </div>
     )
