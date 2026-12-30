@@ -1,5 +1,6 @@
 import './globals.css'
 import ToastHost from '@/components/Toast'
+import PwaClient from '@/components/PwaClient'
 import { Fraunces, Manrope, IBM_Plex_Mono } from 'next/font/google'
 
 // Display: Fraunces — variable editorial serif with SOFT + WONK axes
@@ -29,10 +30,14 @@ const mono = IBM_Plex_Mono({
 export const metadata = {
   title: 'OJT Pass — ISUFST Dingle Campus',
   description: 'On-the-Job Training attendance tracker with QR scanning for intern hour tracking | CICI Department',
+  applicationName: 'OJT Pass',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
     title: 'OJT Pass',
+  },
+  icons: {
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
 }
 
@@ -42,8 +47,8 @@ export const viewport = {
   maximumScale: 1,
   userScalable: false,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F3EEE6' },
-    { media: '(prefers-color-scheme: dark)', color: '#0E0A0E' },
+    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
+    { media: '(prefers-color-scheme: dark)', color: '#0C0C0F' },
   ],
 }
 
@@ -60,6 +65,7 @@ export default function RootLayout({ children }) {
         <div className="grain" aria-hidden="true" />
         {children}
         <ToastHost />
+        <PwaClient />
       </body>
     </html>
   )

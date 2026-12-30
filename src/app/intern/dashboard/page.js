@@ -15,6 +15,7 @@ import { Brand, BrandMark } from '@/components/Brand'
 import ThemeToggle from '@/components/ThemeToggle'
 import Modal from '@/components/Modal'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import Credit from '@/components/Credit'
 import { NavPassIcon, NavLogbookIcon, NavProfileIcon } from '@/components/NavIcons'
 import {
     IconHistory, IconEdit, IconCalendar, IconLogout,
@@ -402,8 +403,9 @@ export default function InternDashboard() {
                             <div className="pass-watermark" aria-hidden="true"><BrandMark size={190} /></div>
                             <span className="pass-frame" aria-hidden="true" />
                             <div className="pass-head">
-                                <p className="pass-org">ISUFST Dingle<br />CICI · OJT Program</p>
+                                <span className="pass-head-rule" aria-hidden="true" />
                                 <span className="pass-serial mono">Intern Pass</span>
+                                <span className="pass-head-rule" aria-hidden="true" />
                             </div>
                             <h2 className="pass-name">{intern?.full_name}</h2>
                             <p className="pass-meta">@{intern?.username}</p>
@@ -660,7 +662,7 @@ export default function InternDashboard() {
                     </div>
                 )}
 
-                <p className="footer-note">Designed and developed by Lou Vincent Baroro</p>
+                <Credit />
 
                 <InternNav value={activeTab} onChange={setActiveTab} />
             </div>

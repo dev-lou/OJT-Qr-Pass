@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase-browser'
 import { Brand, BrandMark } from '@/components/Brand'
 import ThemeToggle from '@/components/ThemeToggle'
+import Credit from '@/components/Credit'
 import {
     IconUser, IconLock, IconEye, IconEyeOff, IconArrowRight,
     IconPass, IconBolt, IconCalendar,
@@ -65,7 +66,7 @@ export default function InternLogin() {
                     <div className="auth-feature"><span className="ico"><IconBolt width={15} height={15} /></span>Live hour progress</div>
                     <div className="auth-feature"><span className="ico"><IconCalendar width={15} height={15} /></span>Daily logbook</div>
                 </div>
-                <p className="auth-bottom">Designed and developed by Lou Vincent Baroro</p>
+                <Credit />
             </aside>
 
             <main className="auth-main">

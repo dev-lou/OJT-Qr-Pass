@@ -1626,7 +1626,14 @@ button, input, select, textarea { font-family: inherit; }
 }
 .pass-card .qr-shell::before { border-color: rgba(241, 213, 155, 0.42); }
 
-.pass-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.pass-head { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 14px; }
+.pass-head-rule {
+  width: 40px;
+  height: 1px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, transparent, rgba(241, 213, 155, 0.55));
+}
+.pass-head-rule:last-child { transform: scaleX(-1); }
 .pass-org { font-size: 0.6rem; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255, 255, 255, 0.78); text-align: left; }
 .pass-serial { font-size: 0.6rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #EDD5A4; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
@@ -2405,6 +2412,120 @@ button, input, select, textarea { font-family: inherit; }
   ::view-transition-new(root) { animation: none !important; }
   .theme-wave { display: none; }
 }
+
+/* ─── Install prompt (PWA) ─── */
+.pwa-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(430px, calc(100% - 20px));
+  z-index: 56;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 22px;
+  background: var(--surface-solid, #fff);
+  border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--line, #e7e2dc));
+  box-shadow: 0 22px 46px -22px rgba(34, 8, 16, 0.5), 0 2px 10px -4px rgba(34, 8, 16, 0.14);
+  animation: pwaIn 0.42s var(--ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+.pwa-prompt::before {
+  content: '';
+  position: absolute;
+  inset: 0 24px auto 24px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 80%, transparent), transparent);
+  pointer-events: none;
+}
+.pwa-logo { flex-shrink: 0; display: grid; place-items: center; filter: drop-shadow(0 5px 8px rgba(80, 16, 32, 0.28)); }
+.pwa-copy { flex: 1; min-width: 0; }
+.pwa-title { margin: 0; font-family: var(--font-body), system-ui, sans-serif; font-size: 0.86rem; font-weight: 800; letter-spacing: -0.01em; color: var(--ink, #14100f); line-height: 1.2; }
+.pwa-sub { margin: 2px 0 0; font-size: 0.7rem; font-weight: 500; line-height: 1.35; color: var(--muted, #6d6464); }
+.pwa-install {
+  flex-shrink: 0;
+  height: 38px;
+  min-height: 0;
+  padding: 0 15px;
+  border-radius: 13px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pwa-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted, #6d6464);
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.pwa-close:hover { background: color-mix(in srgb, var(--ink, #14100f) 7%, transparent); color: var(--ink, #14100f); }
+@keyframes pwaIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pwa-prompt { animation: none; }
+}
+@media (max-width: 340px) {
+  .pwa-prompt { gap: 8px; padding: 10px; border-radius: 18px; }
+  .pwa-sub { display: none; }
+  .pwa-install { padding: 0 12px; }
+}
+
+/* ─── Footer credit signature ─── */
+.credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 26px 0 8px;
+}
+.credit-rule {
+  width: 34px;
+  height: 1px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 70%, transparent));
+}
+.credit-rule:last-child { transform: scaleX(-1); }
+.credit-body {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  text-align: center;
+}
+.credit-kicker {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.56rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.credit-name {
+  font-family: var(--font-display), Georgia, serif;
+  font-variation-settings: "SOFT" 60, "WONK" 1;
+  font-style: italic;
+  font-size: 0.98rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--gold-text);
+  white-space: nowrap;
+}
+.auth-brand .credit { padding: 0; justify-content: flex-start; }
+.auth-brand .credit-kicker { color: rgba(255, 255, 255, 0.5); }
+.auth-brand .credit-name { color: #F1D59A; }
+.auth-brand .credit-rule { background: linear-gradient(90deg, transparent, rgba(241, 213, 154, 0.6)); }
 
 /* ─── Small phones (iPhone SE, Galaxy Fold cover, 280–360px) ─── */
 @media (max-width: 360px) {

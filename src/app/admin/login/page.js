@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Brand, BrandMark } from '@/components/Brand'
 import ThemeToggle from '@/components/ThemeToggle'
+import Credit from '@/components/Credit'
 import {
     IconMail, IconLock, IconEye, IconEyeOff, IconArrowRight,
     IconScan, IconUsers, IconReport,
@@ -61,7 +62,7 @@ export default function AdminLogin() {
                     <div className="auth-feature"><span className="ico"><IconUsers width={15} height={15} /></span>Intern records</div>
                     <div className="auth-feature"><span className="ico"><IconReport width={15} height={15} /></span>DTR exports</div>
                 </div>
-                <p className="auth-bottom">Designed and developed by Lou Vincent Baroro</p>
+                <Credit />
             </aside>
 
             <main className="auth-main">
