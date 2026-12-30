@@ -116,7 +116,7 @@ export function confirmDeleteAlert(name) {
     return {
         ...BASE_POPUP,
         title: title(`Delete ${escapeHtml(name)}?`),
-        html: body(`<span style="color: var(--danger); font-weight: 700;">Warning:</span> This action cannot be undone. All related records will be permanently removed.`),
+        html: body(`<span style="color: var(--danger); font-weight: 700;">Warning:</span> All related records will be removed. You get 6 seconds to undo it.`),
         icon: 'warning',
         showCancelButton: true,
         confirmButtonText: 'Yes, delete it',

@@ -4,17 +4,17 @@ import { useRouter } from 'next/navigation'
 import Swal from 'sweetalert2'
 import { Switch } from '@base-ui/react/switch'
 import AdminShell from '@/components/AdminShell'
+import Modal from '@/components/Modal'
 import TimePicker from '@/components/TimePicker'
-import { toast } from '@/components/Toast'
 import { createScanDebouncer, UUID_RE } from '@/utils/debounce'
 import { swalTheme } from '@/utils/swal-configs'
+import { toast } from '@/components/Toast'
 import {
-    successScanAlert, duplicateAlert, alreadyCheckedOutAlert,
-    notCheckedInAlert, errorSaveAlert, invalidQrAlert, notFoundAlert,
-} from '@/utils/swal-configs'
-import {
-    IconClock, IconCamera, IconStop, IconBolt, IconWifiOff, IconUpload, IconScan,
+    IconCamera, IconStop, IconScan, IconCheck, IconChevronRight,
 } from '@/components/Icons'
+import {
+    getQueuedScans, addQueuedScan, migrateLegacyQueue, announceQueue, subscribeQueue,
+} from '@/utils/scanQueue'
 
 export default function AdminScanner() {
     const router = useRouter()
@@ -26,14 +26,16 @@ export default function AdminScanner() {
     const [manualTime, setManualTime] = useState('')
     const [scanning, setScanning] = useState(false)
     const [scanCount, setScanCount] = useState(0)
+    const [settingsOpen, setSettingsOpen] = useState(false)
+    const [scanAlert, setScanAlert] = useState(null)
+    const scanAlertResolveRef = useRef(null)
     const html5QrCodeRef = useRef(null)
     const processingRef = useRef(false)
     const debouncerRef = useRef(createScanDebouncer())
 
-    // Offline queue states
+    // Offline queue
     const [isOnline, setIsOnline] = useState(true)
     const [offlineQueue, setOfflineQueue] = useState([])
-    const [isSyncing, setIsSyncing] = useState(false)
 
     // Audio beep
     const audioCtxRef = useRef(null)
@@ -81,50 +83,54 @@ export default function AdminScanner() {
         setIsAdmin(true)
     }, [router])
 
-    // Offline queue logic
+    // Offline queue (IndexedDB)
     useEffect(() => {
         setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true)
-
-        const storedQueue = localStorage.getItem('offline_scan_queue')
-        if (storedQueue) {
-            try { setOfflineQueue(JSON.parse(storedQueue)) } catch (e) { /* ignore */ }
+        const refreshQueue = () => {
+            migrateLegacyQueue()
+                .then(() => getQueuedScans())
+                .then((items) => { setOfflineQueue(items); announceQueue(items.length) })
+                .catch(() => {})
         }
-
-        const handleOnline = () => setIsOnline(true)
+        refreshQueue()
+        const handleOnline = () => { setIsOnline(true); refreshQueue() }
         const handleOffline = () => setIsOnline(false)
-
         window.addEventListener('online', handleOnline)
         window.addEventListener('offline', handleOffline)
-
+        // Another tab added or synced scans: keep this tab's count and banner in step.
+        const unsubscribe = subscribeQueue((_count, source) => {
+            if (source !== 'remote') return
+            getQueuedScans().then((items) => setOfflineQueue(items)).catch(() => {})
+        })
         return () => {
             window.removeEventListener('online', handleOnline)
             window.removeEventListener('offline', handleOffline)
+            unsubscribe()
         }
     }, [])
 
-    const syncOfflineQueue = useCallback(async () => {
-        if (!isOnline || isSyncing || offlineQueue.length === 0) return
+    // Save a scan to the local queue when the online save fails.
+    const queueFailedScan = useCallback(async (payload) => {
+        await addQueuedScan(payload)
+        const items = await getQueuedScans()
+        setOfflineQueue(items)
+        announceQueue(items.length)
+    }, [])
 
-        setIsSyncing(true)
-        try {
-            const response = await fetch('/api/scan', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ entries: offlineQueue }),
-            })
+    // Errors wait for the admin: camera input is ignored until they tap Scan next.
+    const askScanNext = useCallback((title, message) => {
+        return new Promise((resolve) => {
+            scanAlertResolveRef.current = resolve
+            setScanAlert({ title, message })
+        })
+    }, [])
 
-            if (response.ok) {
-                await response.json()
-                setOfflineQueue([])
-                localStorage.setItem('offline_scan_queue', '[]')
-                toast.success('Synced', `${offlineQueue.length} offline scans synced successfully.`)
-            }
-        } catch (err) {
-            console.error('Sync failed:', err)
-        } finally {
-            setIsSyncing(false)
-        }
-    }, [isOnline, isSyncing, offlineQueue])
+    const dismissScanAlert = useCallback(() => {
+        setScanAlert(null)
+        const resolve = scanAlertResolveRef.current
+        scanAlertResolveRef.current = null
+        if (resolve) resolve()
+    }, [])
 
     // Audio unlock
     useEffect(() => {
@@ -141,53 +147,68 @@ export default function AdminScanner() {
         }
     }, [ensureAudioReady])
 
-    // Scan handler
+    // Scan handler — success shows a quick toast and locks briefly; errors wait
+    // for the admin to tap "Scan next" so nothing is missed or double-scanned.
     const handleScan = useCallback(async (decodedText) => {
         if (processingRef.current) return
         processingRef.current = true
 
         const uuid = decodedText.trim()
 
-        // Validate UUID format
-        if (!UUID_RE.test(uuid)) {
-            playErrorSound()
-            await Swal.fire(invalidQrAlert())
-            processingRef.current = false
-            return
-        }
-
+        // Ignore the same code while it is still in front of the camera
         if (debouncerRef.current.isDuplicate(uuid, 3000)) {
             processingRef.current = false
             return
         }
 
+        // Validate UUID format
+        if (!UUID_RE.test(uuid)) {
+            playErrorSound()
+            await askScanNext('Invalid QR code', 'This is not a valid attendance pass.')
+            processingRef.current = false
+            return
+        }
+
+        const sessionLabel = sessionType === 'afternoon' ? 'Afternoon' : 'Morning'
+        const actionLabel = mode === 'time-in' ? 'check-in' : 'check-out'
+        const timeLabel = isManualTime ? ' · manual time' : ''
+        let explicitTime = null
+        if (isManualTime && manualTime) {
+            const now = new Date()
+            const dateKey = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+            explicitTime = new Date(`${dateKey}T${manualTime}:00+08:00`).toISOString()
+        }
+        const payload = {
+            uuid,
+            mode,
+            sessionType,
+            overtime,
+            explicitTime,
+            queued_at: explicitTime || new Date().toISOString(),
+        }
+
+        const saveOffline = async (prefix = '') => {
+            try {
+                await queueFailedScan(payload)
+            } catch (e) {
+                console.error('Queue save failed:', e)
+                playErrorSound()
+                await askScanNext('Could not save scan', 'Device storage failed. Try again.')
+                return
+            }
+            setScanCount(c => c + 1)
+            playSuccessSound()
+            toast.info(
+                prefix ? `${prefix} saved offline` : 'Saved to offline queue',
+                `${sessionLabel} ${actionLabel}${timeLabel} is on this device. Sync it from Queue when online.`,
+                { timeout: 5500 }
+            )
+        }
+
         // Call scan API
         try {
-            let explicitTime = null
-            if (isManualTime && manualTime) {
-                const now = new Date()
-                const dateKey = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
-                explicitTime = new Date(`${dateKey}T${manualTime}:00+08:00`).toISOString()
-            }
-
-            const payload = {
-                uuid,
-                mode,
-                sessionType,
-                overtime,
-                explicitTime,
-                queued_at: explicitTime || new Date().toISOString(),
-            }
-
             if (!navigator.onLine) {
-                const newQ = [...(JSON.parse(localStorage.getItem('offline_scan_queue') || '[]')), payload]
-                setOfflineQueue(newQ)
-                localStorage.setItem('offline_scan_queue', JSON.stringify(newQ))
-                setScanCount(c => c + 1)
-                playSuccessSound()
-                const sessionLabel = sessionType === 'afternoon' ? 'Afternoon' : 'Morning'
-                const timeLabel = isManualTime ? ' (manual time)' : ''
-                await Swal.fire(successScanAlert('Offline mode', `Queued: ${sessionLabel} ${mode === 'time-in' ? 'check-in' : 'check-out'}${timeLabel}`))
+                await saveOffline('')
                 processingRef.current = false
                 return
             }
@@ -195,11 +216,16 @@ export default function AdminScanner() {
             const response = await fetch('/api/scan', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ uuid, mode, sessionType, overtime, explicitTime }),
+                body: JSON.stringify(payload),
             })
 
             if (!response.ok) {
-                await Swal.fire(errorSaveAlert('Unknown'))
+                if (response.status >= 500 || response.status === 429 || response.status === 408) {
+                    await saveOffline('')
+                } else {
+                    playErrorSound()
+                    await askScanNext('Scan not saved', `Server answered ${response.status}. Try again.`)
+                }
                 processingRef.current = false
                 return
             }
@@ -208,84 +234,58 @@ export default function AdminScanner() {
             const result = body?.results?.[0]
 
             if (!result) {
-                await Swal.fire(errorSaveAlert('Unknown'))
+                await saveOffline('')
                 processingRef.current = false
                 return
             }
 
-            const name = result.name || 'Unknown'
-            const sessionLabel = result.session === 'afternoon' ? 'Afternoon' : 'Morning'
-            const timeLabel = isManualTime ? ' (manual time)' : ''
+            const name = result.name || 'Unknown intern'
 
             switch (result.status) {
                 case 'ok':
                     setScanCount(c => c + 1)
                     playSuccessSound()
-                    await Swal.fire(successScanAlert(name, `${sessionLabel} ${mode === 'time-in' ? 'check-in' : 'check-out'}${timeLabel}`))
+                    toast.success(name, `${sessionLabel} ${actionLabel} recorded${timeLabel}`, { timeout: 3200 })
+                    // Short camera lock so the same pass is not read twice
+                    await new Promise((resolve) => setTimeout(resolve, 800))
+                    break
+                case 'error':
+                    // Server could not save it right now: keep the scan on this device.
+                    await saveOffline(name)
                     break
                 case 'duplicate':
                 case 'already_scanned_today':
                     playErrorSound()
-                    await Swal.fire(duplicateAlert(name))
+                    await askScanNext(name, `Already scanned for ${sessionLabel.toLowerCase()} today.`)
                     break
                 case 'already_checked_out':
                     playErrorSound()
-                    await Swal.fire(alreadyCheckedOutAlert(name))
+                    await askScanNext(name, 'Already completed check-out for today.')
                     break
                 case 'invalid_time':
                     playErrorSound()
-                    await Swal.fire({
-                        ...swalTheme,
-                        title: 'Invalid time',
-                        text: result.message || 'Cannot scan for this session at the current time.',
-                        icon: 'error',
-                    })
+                    await askScanNext(name, result.message || 'Cannot scan for this session at this time.')
                     break
                 case 'not_checked_in':
                     playErrorSound()
-                    await Swal.fire(notCheckedInAlert(name))
+                    await askScanNext(name, 'Check-in is required before check-out.')
                     break
                 case 'missing':
                     playErrorSound()
-                    await Swal.fire(notFoundAlert())
+                    await askScanNext('Intern not found', 'This QR pass is not registered in OJT Pass.')
                     break
                 default:
                     playErrorSound()
-                    await Swal.fire(errorSaveAlert(name))
+                    await askScanNext(name, 'Scan could not be saved. Try again.')
             }
         } catch (err) {
             console.error('Scan failed:', err)
-            if (err.name === 'TypeError' || !navigator.onLine) {
-                let explicitTime = null
-                if (isManualTime && manualTime) {
-                    const now = new Date()
-                    const dateKey = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
-                    explicitTime = new Date(`${dateKey}T${manualTime}:00+08:00`).toISOString()
-                }
-                const payload = {
-                    uuid,
-                    mode,
-                    sessionType,
-                    overtime,
-                    explicitTime,
-                    queued_at: explicitTime || new Date().toISOString(),
-                }
-                const newQ = [...(JSON.parse(localStorage.getItem('offline_scan_queue') || '[]')), payload]
-                setOfflineQueue(newQ)
-                localStorage.setItem('offline_scan_queue', JSON.stringify(newQ))
-                setScanCount(c => c + 1)
-                playSuccessSound()
-                const sessionLabel = sessionType === 'afternoon' ? 'Afternoon' : 'Morning'
-                const timeLabel = isManualTime ? ' (manual time)' : ''
-                await Swal.fire(successScanAlert('Offline mode', `Queued (network error): ${sessionLabel} ${mode === 'time-in' ? 'check-in' : 'check-out'}${timeLabel}`))
-            } else {
-                playErrorSound()
-                await Swal.fire(errorSaveAlert('Network error'))
-            }
+            // Network failure or unexpected error: keep the scan on this device.
+            await saveOffline('')
         }
 
         processingRef.current = false
-    }, [mode, sessionType, overtime, isManualTime, manualTime, playSuccessSound, playErrorSound])
+    }, [mode, sessionType, overtime, isManualTime, manualTime, playSuccessSound, playErrorSound, queueFailedScan, askScanNext])
 
     const handleScanRef = useRef(handleScan)
     useEffect(() => { handleScanRef.current = handleScan }, [handleScan])
@@ -297,9 +297,23 @@ export default function AdminScanner() {
             const scanner = new Html5Qrcode('qr-reader')
             html5QrCodeRef.current = scanner
 
+            // On phones, grow the preview to fill the free space above the bottom nav.
+            let aspectRatio = 1
+            const reader = document.getElementById('qr-reader')
+            if (reader && window.innerWidth <= 600) {
+                const width = reader.clientWidth || 350
+                const top = reader.getBoundingClientRect().top
+                const free = window.innerHeight - top - 96 - 96
+                const targetHeight = Math.min(Math.max(free, 260), 560)
+                aspectRatio = Math.max(0.6, Math.min(1, width / targetHeight))
+            }
+
             await scanner.start(
                 { facingMode: 'environment' },
-                { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1 },
+                {
+                    fps: 10,
+                    aspectRatio,
+                },
                 (decodedText) => handleScanRef.current(decodedText),
                 () => {}
             )
@@ -343,111 +357,56 @@ export default function AdminScanner() {
             maxWidth={680}
         >
             <div className="stack gap-2">
-                {/* Offline / sync banner */}
+                {/* Offline / queue notice -> opens the queue page */}
                 {(!isOnline || offlineQueue.length > 0) && (
-                    <div className="card card-pad fade-up">
-                        <div className="row-between wrap gap-2">
-                            <div className="row gap-1">
-                                <span className={`stat-ico ${isOnline ? 'ico-warning' : 'ico-danger'}`}>
-                                    {isOnline ? <IconUpload width={17} height={17} /> : <IconWifiOff width={17} height={17} />}
-                                </span>
-                                <div>
-                                    <p className="strong" style={{ fontSize: '0.875rem' }}>{isOnline ? 'Scans waiting to sync' : 'You are offline'}</p>
-                                    <p className="sub" style={{ fontSize: '0.75rem' }}>
-                                        {offlineQueue.length} scan{offlineQueue.length === 1 ? '' : 's'} queued on this device
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                className="btn btn-primary btn-sm"
-                                onClick={syncOfflineQueue}
-                                disabled={!isOnline || isSyncing}
-                            >
-                                {isSyncing ? <><span className="spinner" /> Syncing…</> : <><IconUpload width={14} height={14} /> Sync now</>}
-                            </button>
-                        </div>
-                    </div>
+                    <button
+                        type="button"
+                        className={`queue-link-bar fade-up ${!isOnline ? 'is-offline' : ''}`}
+                        onClick={() => router.push('/admin/queue')}
+                        aria-label="Open offline queue"
+                    >
+                        <span className="queue-dot" aria-hidden="true" />
+                        <span className="queue-link-copy">
+                            <span className="queue-link-title">
+                                {offlineQueue.length > 0
+                                    ? `${offlineQueue.length} scan${offlineQueue.length === 1 ? '' : 's'} saved on this device`
+                                    : 'You are offline'}
+                            </span>
+                            <span className="queue-link-sub">
+                                {offlineQueue.length > 0 ? 'Waiting to sync to the database' : 'New scans will save here until you reconnect'}
+                            </span>
+                        </span>
+                        <span className="queue-link-go">Open queue <IconChevronRight width={14} height={14} /></span>
+                    </button>
                 )}
 
-                {/* Mode + options */}
-                <section className="card card-pad fade-up d1">
-                    <div className="row-between mb-2">
-                        <div>
-                            <p className="eyebrow">Session mode</p>
-                            <p className="sub" style={{ fontSize: '0.78rem' }}>Pick the session, then what the scan should record.</p>
-                        </div>
-                        <span className="badge badge-accent">{scanCount} scan{scanCount === 1 ? '' : 's'} today</span>
-                    </div>
-
-                    <div className="mode-grid mb-2">
-                        {MODES.map((m) => (
-                            <button
-                                key={m.key}
-                                type="button"
-                                className={`mode-btn ${activeModeKey === m.key ? m.cls : ''}`}
-                                onClick={() => { setSessionType(m.session); setMode(m.mode) }}
-                                aria-pressed={activeModeKey === m.key}
-                            >
-                                <span className="m-label">{m.label} session</span>
-                                <span className="m-title">{m.title}</span>
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="stack gap-1">
-                        <div className={`toggle-row ${isManualTime ? 'on-blue' : ''}`}>
-                            <div className="row gap-1">
-                                <span className="t-ico"><IconClock width={15} height={15} /></span>
-                                <div>
-                                    <p className="strong" style={{ fontSize: '0.84rem' }}>Late / manual time</p>
-                                    <p className="sub" style={{ fontSize: '0.72rem' }}>Override the scan time for late arrivals</p>
-                                </div>
-                            </div>
-                            <Switch.Root
-                                checked={isManualTime}
-                                onCheckedChange={setIsManualTime}
-                                className="switch"
-                                aria-label="Toggle manual time"
-                            >
-                                <Switch.Thumb className="switch-thumb" />
-                            </Switch.Root>
-                        </div>
-
-                        {isManualTime && (
-                            <div className="field fade-up" style={{ marginTop: 4 }}>
-                                <label className="label">Manual time (Manila)</label>
-                                <TimePicker
-                                    value={manualTime}
-                                    onChange={setManualTime}
-                                    placeholder="Choose time…"
-                                    align="left"
-                                />
-                            </div>
-                        )}
-
-                        <div className={`toggle-row ${overtime ? 'on-red' : ''}`}>
-                            <div className="row gap-1">
-                                <span className="t-ico"><IconBolt width={15} height={15} /></span>
-                                <div>
-                                    <p className="strong" style={{ fontSize: '0.84rem' }}>Overtime override</p>
-                                    <p className="sub" style={{ fontSize: '0.72rem' }}>Do not cap the check-out at session end</p>
-                                </div>
-                            </div>
-                            <Switch.Root
-                                checked={overtime}
-                                onCheckedChange={setOvertime}
-                                className="switch"
-                                aria-label="Toggle overtime"
-                            >
-                                <Switch.Thumb className="switch-thumb" />
-                            </Switch.Root>
-                        </div>
-                    </div>
-                </section>
+                {/* Session summary bar — opens the settings sheet */}
+                <button
+                    type="button"
+                    className="scan-session-bar fade-up d1"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label="Change session mode and scan options"
+                >
+                    <span className="scan-session-status">
+                        <span className={`scan-session-dot ${mode === 'time-in' ? 'is-in' : 'is-out'}`} aria-hidden="true" />
+                        <span className="scan-session-text">
+                            <span className="scan-session-title">{sessionType === 'afternoon' ? 'Afternoon' : 'Morning'} {mode === 'time-in' ? 'check-in' : 'check-out'}</span>
+                            {(isManualTime || overtime) && (
+                                <span className="scan-session-sub">
+                                    {[isManualTime ? `Manual time ${manualTime || '—'}` : null, overtime ? 'Overtime on' : null].filter(Boolean).join(' · ')}
+                                </span>
+                            )}
+                        </span>
+                    </span>
+                    <span className="scan-session-change">Change <IconChevronRight width={14} height={14} /></span>
+                </button>
 
                 {/* Scanner stage */}
                 <section className="card scan-stage fade-up d2">
-                    <div id="qr-reader" className="scan-view" />
+                    <div className="scan-view-wrap">
+                        <div id="qr-reader" className="scan-view" />
+                        {scanning && <div className="scan-overlay" aria-hidden="true"><span className="scan-laser" /></div>}
+                    </div>
                     {!scanning && (
                         <div className="scan-idle">
                             <div className="scan-orb"><IconScan width={32} height={32} /></div>
@@ -455,14 +414,7 @@ export default function AdminScanner() {
                             <p className="sub" style={{ maxWidth: 340 }}>
                                 Start the camera, then hold the intern&apos;s QR pass inside the frame. The result shows instantly.
                             </p>
-                            <div className="row gap-1 wrap" style={{ justifyContent: 'center', marginTop: 8 }}>
-                                <span className="badge badge-neutral"><IconClock width={12} height={12} /> {sessionType === 'afternoon' ? 'Afternoon' : 'Morning'}</span>
-                                <span className={`badge ${mode === 'time-in' ? 'badge-success' : 'badge-warning'}`}>
-                                    {mode === 'time-in' ? 'Check-in' : 'Check-out'}
-                                </span>
-                                {isManualTime && <span className="badge badge-info">Manual {manualTime || '—'}</span>}
-                                {overtime && <span className="badge badge-danger">Overtime</span>}
-                            </div>
+                            {scanCount > 0 && <p className="scan-idle-count">{scanCount} scanned today</p>}
                         </div>
                     )}
                     <div style={{ padding: '14px 16px 16px' }}>
@@ -471,6 +423,101 @@ export default function AdminScanner() {
                         </button>
                     </div>
                 </section>
+
+                {/* Session settings sheet */}
+                <Modal
+                    open={settingsOpen}
+                    onOpenChange={setSettingsOpen}
+                    title="Session settings"
+                    maxWidth={440}
+                >
+                    <div className="modal-body scan-settings">
+                        <div>
+                            <p className="scan-field-label">Session</p>
+                            <div className="mode-grid">
+                                {MODES.map((m) => (
+                                    <button
+                                        key={m.key}
+                                        type="button"
+                                        className={`mode-btn ${m.mode === 'time-in' ? 'is-in' : 'is-out'} ${activeModeKey === m.key ? 'is-active' : ''}`}
+                                        onClick={() => { setSessionType(m.session); setMode(m.mode) }}
+                                        aria-pressed={activeModeKey === m.key}
+                                    >
+                                        <span className="m-label">{m.label}</span>
+                                        <span className="m-title">{m.title}</span>
+                                        {activeModeKey === m.key && <span className="m-check" aria-hidden="true"><IconCheck width={13} height={13} /></span>}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="scan-toggles">
+                            <div className="scan-setting-block">
+                                <div className="scan-toggle-row">
+                                    <div className="scan-toggle-copy">
+                                        <p className="t">Late / manual time</p>
+                                        <p className="d">Override the scan time for late arrivals.</p>
+                                    </div>
+                                    <Switch.Root
+                                        checked={isManualTime}
+                                        onCheckedChange={setIsManualTime}
+                                        className="switch"
+                                        aria-label="Toggle manual time"
+                                    >
+                                        <Switch.Thumb className="switch-thumb" />
+                                    </Switch.Root>
+                                </div>
+                                {isManualTime && (
+                                    <div className="field scan-manual-field">
+                                        <label className="label" htmlFor="manual-time-trigger">Manual time (Manila)</label>
+                                        <TimePicker
+                                            value={manualTime}
+                                            onChange={setManualTime}
+                                            placeholder="Choose time…"
+                                            align="left"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="scan-setting-block">
+                                <div className="scan-toggle-row">
+                                    <div className="scan-toggle-copy">
+                                        <p className="t">Overtime override</p>
+                                        <p className="d">Do not cap the check-out at session end.</p>
+                                    </div>
+                                    <Switch.Root
+                                        checked={overtime}
+                                        onCheckedChange={setOvertime}
+                                        className="switch"
+                                        aria-label="Toggle overtime"
+                                    >
+                                        <Switch.Thumb className="switch-thumb" />
+                                    </Switch.Root>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="modal-foot">
+                            <button type="button" className="btn btn-primary grow" onClick={() => setSettingsOpen(false)}>Done</button>
+                        </div>
+                    </div>
+                </Modal>
+
+                {/* Error alert — waits for Scan next */}
+                <Modal
+                    open={!!scanAlert}
+                    onOpenChange={(next) => { if (!next) dismissScanAlert() }}
+                    title={scanAlert?.title || ''}
+                    maxWidth={420}
+                >
+                    <div className="modal-body scan-alert-body">
+                        <p className="scan-alert-text">{scanAlert?.message}</p>
+                        <div className="modal-foot">
+                            <button type="button" className="btn btn-primary btn-lg grow" onClick={dismissScanAlert}>Scan next</button>
+                        </div>
+                    </div>
+                </Modal>
             </div>
         </AdminShell>
     )

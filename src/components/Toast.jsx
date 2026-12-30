@@ -6,9 +6,9 @@ import { IconCheck, IconX, IconSpark } from './Icons'
 export const toastManager = Toast.createToastManager()
 
 export const toast = {
-    success: (title, description) => toastManager.add({ title, description, type: 'success' }),
-    error: (title, description) => toastManager.add({ title, description, type: 'error' }),
-    info: (title, description) => toastManager.add({ title, description, type: 'info' }),
+    success: (title, description, options) => toastManager.add({ title, description, type: 'success', ...options }),
+    error: (title, description, options) => toastManager.add({ title, description, type: 'error', ...options }),
+    info: (title, description, options) => toastManager.add({ title, description, type: 'info', ...options }),
 }
 
 function ToastList() {
@@ -37,7 +37,7 @@ function ToastList() {
 
 export default function ToastHost() {
     return (
-        <Toast.Provider toastManager={toastManager} timeout={4500} limit={3}>
+        <Toast.Provider toastManager={toastManager} timeout={4500} limit={4}>
             <Toast.Portal>
                 <Toast.Viewport className="toast-viewport">
                     <ToastList />

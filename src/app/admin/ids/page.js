@@ -67,7 +67,7 @@ export default function AdminPrintIDs() {
                         break-inside: avoid;
                         page-break-inside: avoid;
                         box-shadow: none !important;
-                        border: 1px solid #ccc !important;
+                        border: 1px solid #d9d2c8 !important;
                     }
                 }
             `}</style>
@@ -104,58 +104,54 @@ export default function AdminPrintIDs() {
                                 justifyContent: 'center',
                             }}
                         >
-                            {interns.map((intern) => (
-                                <div
-                                    key={intern.id}
-                                    className="id-card"
-                                    style={{
-                                        width: '3.375in',
-                                        height: '2.125in',
-                                        background: 'white',
-                                        borderRadius: '0.25rem',
-                                        boxShadow: '0 14px 30px -12px rgba(20,20,30,0.25)',
-                                        overflow: 'hidden',
-                                        display: 'flex',
-                                        position: 'relative',
-                                        border: '1px solid #e5e5e5',
-                                        margin: '0 auto',
-                                    }}
-                                >
-                                    {/* Left: branding + info */}
-                                    <div style={{ flex: 1, padding: '0.2in', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', borderRight: '2px dashed #eee' }}>
-                                        <div>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                <BrandMark size={22} radius={7} style={{ boxShadow: 'none' }} />
+                            {interns.map((intern) => {
+                                const name = intern.full_name || 'Unnamed Intern'
+                                const nameSize = name.length > 32 ? '0.125in' : name.length > 24 ? '0.142in' : '0.158in'
+                                const idCode = intern.uuid ? intern.uuid.split('-')[0].toUpperCase() : 'N/A'
+                                return (
+                                    <div key={intern.id} className="id-card">
+                                        {/* Header band */}
+                                        <div className="id-card-head">
+                                            <div className="id-card-brand">
+                                                <span className="id-card-mark">
+                                                    <BrandMark size={22} radius={6} style={{ boxShadow: 'none' }} />
+                                                </span>
                                                 <div>
-                                                    <div style={{ fontSize: '0.26in', fontWeight: 900, color: '#7B1C1C', lineHeight: 1, letterSpacing: '-0.02em', textTransform: 'uppercase', fontFamily: 'var(--font-display)' }}>ISUFST</div>
-                                                    <div style={{ fontSize: '0.085in', fontWeight: 700, color: '#666', marginTop: '1px', letterSpacing: '0.04em' }}>DINGLE CAMPUS · CICI</div>
+                                                    <div className="id-card-uni">ISUFST</div>
+                                                    <div className="id-card-campus">Dingle Campus · CICT</div>
                                                 </div>
                                             </div>
-                                            <div style={{ fontSize: '0.075in', color: '#7B1C1C', fontWeight: 800, marginTop: '6px', letterSpacing: '0.12em' }}>OJT TRAINEE PASS</div>
+                                            <span className="id-card-kind">OJT Pass</span>
                                         </div>
 
-                                        <div style={{ marginTop: 'auto' }}>
-                                            <div style={{ fontSize: '0.175in', fontWeight: 800, color: '#111', lineHeight: 1.1, wordBreak: 'break-word', fontFamily: 'var(--font-display)' }}>
-                                                {intern.full_name}
+                                        {/* Body: name + ID / QR */}
+                                        <div className="id-card-body">
+                                            <div className="id-card-info">
+                                                <div className="id-card-name" style={{ fontSize: nameSize }}>{name}</div>
+                                                <div className="id-card-role">
+                                                    OJT Trainee{intern.username ? ` · @${intern.username}` : ''}
+                                                </div>
+                                                <div className="id-card-id-row">
+                                                    <span className="id-card-id-label">ID</span>
+                                                    <span className="id-card-id">{idCode}</span>
+                                                </div>
                                             </div>
-                                            <div style={{ fontSize: '0.085in', fontWeight: 600, color: '#777', textTransform: 'uppercase', marginTop: '4px', letterSpacing: '0.06em' }}>
-                                                ID: {intern.uuid ? intern.uuid.split('-')[0] : 'N/A'}
+                                            <div className="id-card-qr">
+                                                <div className="id-card-qr-box">
+                                                    <QRCode value={intern.uuid || 'N/A'} size={72} level="M" />
+                                                </div>
+                                                <div className="id-card-scan">Scan to log</div>
                                             </div>
+                                        </div>
+
+                                        {/* Footer */}
+                                        <div className="id-card-foot">
+                                            <span>Official OJT attendance pass</span>
+                                            <span>Return to CICT Office</span>
                                         </div>
                                     </div>
-
-                                    {/* Right: QR area */}
-                                    <div style={{ width: '1.2in', background: '#fafafa', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.1in' }}>
-                                        <div style={{ background: 'white', padding: '0.05in', borderRadius: '4px', border: '1px solid #eee' }}>
-                                            <QRCode value={intern.uuid || 'N/A'} size={80} level="M" />
-                                        </div>
-                                        <div style={{ fontSize: '0.065in', color: '#999', marginTop: '0.05in', textAlign: 'center', fontWeight: 700, letterSpacing: '0.08em' }}>SCAN TO LOG</div>
-                                    </div>
-
-                                    {/* Accent strip */}
-                                    <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '0.05in', background: 'linear-gradient(180deg, #8E2036, #4A0F1C)' }} />
-                                </div>
-                            ))}
+                                )
+                            })}
                         </div>
                     </div>
                 )}

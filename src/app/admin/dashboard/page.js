@@ -167,28 +167,27 @@ export default function AdminDashboard() {
             }
         >
             {/* Stats */}
-            <section className="stats-grid five mb-3">
-                {[
-                    { label: 'Morning check-in', value: stats.morningIn, total: stats.totalInterns, Ico: IconArrowRight, cls: 'ico-success' },
-                    { label: 'Morning check-out', value: stats.morningOut, total: stats.totalInterns, Ico: IconLogout, cls: 'ico-warning' },
-                    { label: 'Afternoon check-in', value: stats.afternoonIn, total: stats.totalInterns, Ico: IconArrowRight, cls: 'ico-info' },
-                    { label: 'Afternoon check-out', value: stats.afternoonOut, total: stats.totalInterns, Ico: IconLogout, cls: 'ico-accent' },
-                    { label: 'Registered interns', value: stats.totalInterns, Ico: IconUsers, cls: 'ico-neutral' },
-                ].map(({ label, value, total, Ico, cls, badge }, i) => (
-                    <div key={label} className={`stat fade-up d${Math.min(i + 1, 5)}`}>
-                        <div className="stat-top">
-                            <span className="stat-label">{label}</span>
-                            <span className={`stat-ico ${cls}`}><Ico width={18} height={18} /></span>
-                        </div>
-                        <div className="row gap-1">
-                            <span className="stat-value">
+            <section className="today-stats fade-up mb-3" aria-label="Today's attendance summary">
+                <div className="today-stat-grid">
+                    {[
+                        { label: 'Morning check-in', value: stats.morningIn, Ico: IconArrowRight },
+                        { label: 'Morning check-out', value: stats.morningOut, Ico: IconLogout },
+                        { label: 'Afternoon check-in', value: stats.afternoonIn, Ico: IconArrowRight },
+                        { label: 'Afternoon check-out', value: stats.afternoonOut, Ico: IconLogout },
+                    ].map(({ label, value, Ico }) => (
+                        <div key={label} className="today-stat">
+                            <span className="today-stat-label"><Ico width={15} height={15} /> {label}</span>
+                            <span className="today-stat-value">
                                 {value ?? 0}
-                                {total !== undefined && <small> / {total}</small>}
+                                <small> / {stats.totalInterns ?? 0}</small>
                             </span>
-                            {badge && <span className="badge badge-warning">Action needed</span>}
                         </div>
-                    </div>
-                ))}
+                    ))}
+                </div>
+                <div className="today-stat-total">
+                    <span className="today-stat-label"><IconUsers width={15} height={15} /> Registered interns</span>
+                    <span className="today-stat-value">{stats.totalInterns ?? 0}</span>
+                </div>
             </section>
 
             <div className="stack gap-3">
@@ -199,46 +198,51 @@ export default function AdminDashboard() {
                             <h3 className="title-md" style={{ fontSize: '1rem' }}>System logbook</h3>
                             <p className="sub" style={{ fontSize: '0.74rem' }}>All attendance records across interns</p>
                         </div>
-                        <div className="row wrap gap-1">
-                            <ToggleGroup
-                                className="segmented"
-                                value={[filterType]}
-                                onValueChange={(values) => {
-                                    const next = values[0]
-                                    if (!next) return
-                                    setFilterType(next)
-                                    setCurrentPage(1)
-                                }}
-                            >
-                                {['day', 'month', 'all'].map(type => (
-                                    <Toggle key={type} value={type}>
-                                        {type === 'day' ? 'Daily' : type === 'month' ? 'Monthly' : 'All time'}
-                                    </Toggle>
-                                ))}
-                            </ToggleGroup>
-                            {filterType === 'day' && (
-                                <div style={{ width: 158 }}>
-                                    <CustomDatePicker
-                                        selectedDate={filterDate}
-                                        onChange={(val) => { setFilterDate(val); setCurrentPage(1) }}
-                                        size="small"
-                                        align="right"
-                                    />
-                                </div>
-                            )}
-                            {filterType === 'month' && (
-                                <div style={{ width: 158 }}>
-                                    <CustomMonthPicker
-                                        selectedMonth={filterMonth}
-                                        onChange={(val) => { setFilterMonth(val); setCurrentPage(1) }}
-                                        size="small"
-                                        align="right"
-                                    />
-                                </div>
-                            )}
-                            <button className="btn btn-secondary btn-sm" onClick={fetchAnalytics}>
-                                <IconRefresh width={14} height={14} /> Refresh
-                            </button>
+                        <div className="logbook-controls">
+                            {/* Date picker sits above the tabs; the empty slot keeps the tabs still on All time */}
+                            <div className="logbook-date-slot">
+                                {filterType === 'day' && (
+                                    <div style={{ width: 158 }}>
+                                        <CustomDatePicker
+                                            selectedDate={filterDate}
+                                            onChange={(val) => { setFilterDate(val); setCurrentPage(1) }}
+                                            size="small"
+                                            align="left"
+                                        />
+                                    </div>
+                                )}
+                                {filterType === 'month' && (
+                                    <div style={{ width: 158 }}>
+                                        <CustomMonthPicker
+                                            selectedMonth={filterMonth}
+                                            onChange={(val) => { setFilterMonth(val); setCurrentPage(1) }}
+                                            size="small"
+                                            align="left"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                            <div className="logbook-filter-row">
+                                <ToggleGroup
+                                    className="segmented"
+                                    value={[filterType]}
+                                    onValueChange={(values) => {
+                                        const next = values[0]
+                                        if (!next) return
+                                        setFilterType(next)
+                                        setCurrentPage(1)
+                                    }}
+                                >
+                                    {['day', 'month', 'all'].map(type => (
+                                        <Toggle key={type} value={type}>
+                                            {type === 'day' ? 'Daily' : type === 'month' ? 'Monthly' : 'All time'}
+                                        </Toggle>
+                                    ))}
+                                </ToggleGroup>
+                                <button className="btn btn-secondary btn-sm" onClick={fetchAnalytics}>
+                                    <IconRefresh width={14} height={14} /> Refresh
+                                </button>
+                            </div>
                         </div>
                     </div>
 
@@ -325,10 +329,14 @@ export default function AdminDashboard() {
                                                     const isStaleMorning = !morning?.time_out && morning?.time_in && (isPastDay || nowHr >= 13)
                                                     const isStaleAfternoon = !afternoon?.time_out && afternoon?.time_in && isPastDay
 
+                                                    const isDone = (rec) => Boolean(rec?.time_in && rec?.time_out && rec.time_out !== rec.time_in)
+                                                    const morningDone = isDone(morning)
+                                                    const afternoonDone = isDone(afternoon)
+
                                                     const renderOut = (rec, isStale) => {
                                                         if (rec?.time_out) {
                                                             if (rec.time_out === rec.time_in) return <span className="time-pill t-danger">Did not time out</span>
-                                                            return <span className="time-pill t-warn">{formatManilaTime(rec.time_out)}</span>
+                                                            return <span className="time-pill t-ok">{formatManilaTime(rec.time_out)}</span>
                                                         }
                                                         if (isStale) return <span className="time-pill t-danger">Did not time out</span>
                                                         if (rec?.time_in) return <span className="dot-active">Active</span>
@@ -340,11 +348,11 @@ export default function AdminDashboard() {
                                                             <td data-label="Intern"><span className="cell-strong strong" style={{ color: 'var(--text)' }}>{group.internName}</span></td>
                                                             <td data-label="Date">{group.dateLabel}</td>
                                                             <td data-label="AM in">
-                                                                {morning?.time_in ? <span className="time-pill t-in">{formatManilaTime(morning.time_in)}</span> : <span className="t-muted">—</span>}
+                                                                {morning?.time_in ? <span className={`time-pill ${morningDone ? 't-ok' : 't-in'}`}>{formatManilaTime(morning.time_in)}</span> : <span className="t-muted">—</span>}
                                                             </td>
                                                             <td data-label="AM out">{renderOut(morning, isStaleMorning)}</td>
                                                             <td data-label="PM in">
-                                                                {afternoon?.time_in ? <span className="time-pill t-out">{formatManilaTime(afternoon.time_in)}</span> : <span className="t-muted">—</span>}
+                                                                {afternoon?.time_in ? <span className={`time-pill ${afternoonDone ? 't-ok' : 't-in'}`}>{formatManilaTime(afternoon.time_in)}</span> : <span className="t-muted">—</span>}
                                                             </td>
                                                             <td data-label="PM out">{renderOut(afternoon, isStaleAfternoon)}</td>
                                                             <td data-label="Duration">

@@ -47,12 +47,34 @@ export default function InternRegister() {
 
             if (existing) throw new Error('Username is already taken.')
 
+            // New interns copy the required hours set for existing interns (set once in Admin -> Required Hours).
+            let requiredHours = 600
+            try {
+                const { data: hourRows } = await supabase
+                    .from('interns')
+                    .select('required_hours')
+                if (hourRows && hourRows.length > 0) {
+                    const counts = new Map()
+                    hourRows.forEach((row) => {
+                        const h = Number(row.required_hours) || 600
+                        counts.set(h, (counts.get(h) || 0) + 1)
+                    })
+                    let best = 600
+                    let bestCount = -1
+                    counts.forEach((count, h) => {
+                        if (count > bestCount) { best = h; bestCount = count }
+                    })
+                    requiredHours = best
+                }
+            } catch { /* keep 600 if lookup fails */ }
+
             const { data, error: dbError } = await supabase
                 .from('interns')
                 .insert([{
                     full_name: fullName.trim(),
                     username: username.trim().toLowerCase(),
                     password: password,
+                    required_hours: requiredHours,
                 }])
                 .select('uuid')
                 .single()

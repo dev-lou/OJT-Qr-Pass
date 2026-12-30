@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Swal from 'sweetalert2'
 import { supabase } from '@/lib/supabase-browser'
 import { confirmDeleteAlert, confirmUpdateAlert, swalTheme } from '@/utils/swal-configs'
@@ -8,6 +8,7 @@ import Modal from './Modal'
 import CustomDatePicker from './CustomDatePicker'
 import TimePicker from './TimePicker'
 import { toast } from './Toast'
+import UndoToast from './UndoToast'
 
 export default function ManageAttendanceModal({ intern, onClose, onRefresh }) {
     const [selectedDate, setSelectedDate] = useState('')
@@ -22,6 +23,24 @@ export default function ManageAttendanceModal({ intern, onClose, onRefresh }) {
     const [afternoonRecord, setAfternoonRecord] = useState(null)
     const [afternoonIn, setAfternoonIn] = useState('')
     const [afternoonOut, setAfternoonOut] = useState('')
+
+    // Pending delete (6s undo window before the row is removed from the database)
+    const [pendingUndo, setPendingUndo] = useState(null)
+    const pendingRef = useRef(null)
+    const onRefreshRef = useRef(onRefresh)
+    onRefreshRef.current = onRefresh
+
+    // Closing the modal while a delete is counting down finishes that delete.
+    useEffect(() => {
+        return () => {
+            const p = pendingRef.current
+            pendingRef.current = null
+            if (!p?.record?.id) return
+            supabase.from('attendance').delete().eq('id', p.record.id).then(({ error }) => {
+                if (!error) onRefreshRef.current?.()
+            }).catch(() => {})
+        }
+    }, [])
 
     // Initialize with today's date in Manila time
     useEffect(() => {
@@ -125,15 +144,74 @@ export default function ManageAttendanceModal({ intern, onClose, onRefresh }) {
         }
     }
 
+    const deleteRecordNow = async (record) => {
+        const { error } = await supabase.from('attendance').delete().eq('id', record.id)
+        if (error) throw error
+    }
+
+    const applySessionState = (snapshot, on) => {
+        if (snapshot.isMorning) {
+            setMorningRecord(on ? snapshot.record : null)
+            setMorningIn(on ? snapshot.inVal : '')
+            setMorningOut(on ? snapshot.outVal : '')
+        } else {
+            setAfternoonRecord(on ? snapshot.record : null)
+            setAfternoonIn(on ? snapshot.inVal : '')
+            setAfternoonOut(on ? snapshot.outVal : '')
+        }
+    }
+
     const handleDeleteSession = async (sessionType) => {
-        const record = sessionType === 'morning' ? morningRecord : afternoonRecord
+        const isMorning = sessionType === 'morning'
+        const record = isMorning ? morningRecord : afternoonRecord
         if (!record) return
 
-        const result = await Swal.fire(confirmDeleteAlert(`${sessionType === 'morning' ? 'Morning' : 'Afternoon'} session`))
-        if (result.isConfirmed) {
-            await supabase.from('attendance').delete().eq('id', record.id)
+        const result = await Swal.fire(confirmDeleteAlert(`${isMorning ? 'Morning' : 'Afternoon'} session`))
+        if (!result.isConfirmed) return
+
+        // Finish a previous pending delete first.
+        if (pendingRef.current) {
+            const previous = pendingRef.current
+            pendingRef.current = null
+            try { await deleteRecordNow(previous.record) }
+            catch (err) { console.error('Delete failed:', err) }
+        }
+
+        const snapshot = {
+            key: `${record.id}-${Date.now()}`,
+            record,
+            isMorning,
+            inVal: isMorning ? morningIn : afternoonIn,
+            outVal: isMorning ? morningOut : afternoonOut,
+        }
+        applySessionState(snapshot, false)
+        pendingRef.current = snapshot
+        setPendingUndo(snapshot)
+    }
+
+    const undoSessionDelete = () => {
+        const pending = pendingRef.current
+        pendingRef.current = null
+        setPendingUndo(null)
+        if (!pending) return
+        applySessionState(pending, true)
+        toast.info('Delete cancelled', 'The session was not deleted.')
+    }
+
+    const finishSessionDelete = async () => {
+        const pending = pendingRef.current
+        pendingRef.current = null
+        setPendingUndo(null)
+        if (!pending) return
+        try {
+            await deleteRecordNow(pending.record)
+            toast.success('Session deleted', `${pending.isMorning ? 'Morning' : 'Afternoon'} session removed.`)
             fetchDateRecords()
             if (onRefresh) onRefresh()
+        } catch (err) {
+            console.error('Delete failed:', err)
+            applySessionState(pending, true)
+            Swal.fire({ ...swalTheme, title: 'Delete failed', text: err?.message || 'Could not delete this session.', icon: 'error' })
         }
     }
 
@@ -175,12 +253,14 @@ export default function ManageAttendanceModal({ intern, onClose, onRefresh }) {
     )
 
     return (
+        <>
         <Modal
             open
             onOpenChange={(open) => { if (!open) onClose?.() }}
-            eyebrow="Attendance"
-            title={intern.full_name}
-            ariaLabel="Attendance logs"
+            title="Attendance"
+            subtitle={intern.full_name}
+            centered
+            ariaLabel={`Attendance logs for ${intern.full_name}`}
             maxWidth={500}
         >
                 <div className="modal-body">
@@ -225,5 +305,13 @@ export default function ManageAttendanceModal({ intern, onClose, onRefresh }) {
                     )}
                 </div>
         </Modal>
+        <UndoToast
+            toastKey={pendingUndo?.key}
+            title={pendingUndo ? `Deleting ${pendingUndo.isMorning ? 'morning' : 'afternoon'} session` : ''}
+            message="Attendance record. Tap Undo to keep it."
+            onUndo={undoSessionDelete}
+            onExpire={finishSessionDelete}
+        />
+        </>
     )
 }

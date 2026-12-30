@@ -7,7 +7,7 @@ import useSwipeDown from '@/utils/useSwipeDown'
 // Base UI Dialog wrapped in the OJT Pass look: portal, focus trap,
 // Escape + backdrop close and scroll locking come from Base UI.
 // On phones it becomes a bottom sheet with a grab handle; swipe down to close.
-export default function Modal({ open, onOpenChange, eyebrow, title, ariaLabel, children, maxWidth = 460, centered = false }) {
+export default function Modal({ open, onOpenChange, eyebrow, title, subtitle, ariaLabel, children, maxWidth = 460, centered = false }) {
     const close = () => onOpenChange?.(false)
     const swipe = useSwipeDown({ onDismiss: close })
 
@@ -33,6 +33,7 @@ export default function Modal({ open, onOpenChange, eyebrow, title, ariaLabel, c
                                 <div>
                                     {eyebrow && <p className={`eyebrow ${centered ? 'no-mark' : ''}`}>{eyebrow}</p>}
                                     <Dialog.Title className="title-lg modal-title">{title}</Dialog.Title>
+                                    {subtitle && <p className="modal-subtitle">{subtitle}</p>}
                                 </div>
                                 <Dialog.Close className="icon-btn sm" aria-label="Close">
                                     <IconX width={16} height={16} />

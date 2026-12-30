@@ -11,6 +11,8 @@ import {
 import { BAGONG_LOGO_B64 } from '@/utils/logo-bagong'
 import { ISUFST_LOGO_B64 } from '@/utils/logo-isufst'
 
+const DTR_PAGE_WIDTH = 780
+
 // ── Late / Undertime thresholds (Manila time, in minutes from midnight) ──
 const AM_LATE_AFTER    = 8 * 60       // 8:00 AM
 const AM_UT_BEFORE     = 11 * 60 + 30 // 11:30 AM
@@ -68,6 +70,41 @@ export default function AdminReports() {
     const [loadingInterns, setLoadingInterns] = useState(true)
     const [menuOpen, setMenuOpen] = useState(false)
     const [isExporting, setIsExporting] = useState(false)
+    // DTR preview: the paper stays 780px wide and is scaled down to fit the screen.
+    const [previewZoom, setPreviewZoom] = useState('fit')
+    const [preview, setPreview] = useState({ scale: 1, height: 0 })
+    const dtrStageRef = useRef(null)
+    const dtrPageRef = useRef(null)
+
+    useEffect(() => {
+        const stage = dtrStageRef.current
+        const page = dtrPageRef.current
+        if (!stage || !page || dtrRows.length === 0) return undefined
+        const measure = () => {
+            const pageWidth = page.scrollWidth || DTR_PAGE_WIDTH
+            const pageHeight = page.scrollHeight || 0
+            const cs = window.getComputedStyle(stage)
+            const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)
+            const availWidth = Math.max(120, stage.clientWidth - padX)
+            const nextScale = previewZoom === 'fit'
+                ? Math.min(1, Math.max(0.2, availWidth / pageWidth))
+                : 1
+            setPreview((prev) => (
+                Math.abs(prev.scale - nextScale) < 0.002 && prev.height === pageHeight
+                    ? prev
+                    : { scale: nextScale, height: pageHeight }
+            ))
+        }
+        measure()
+        const ro = new ResizeObserver(measure)
+        ro.observe(stage)
+        ro.observe(page)
+        window.addEventListener('resize', measure)
+        return () => {
+            ro.disconnect()
+            window.removeEventListener('resize', measure)
+        }
+    }, [dtrRows, selectedMonth, previewZoom])
 
     // Auth check
     useEffect(() => {
@@ -516,28 +553,47 @@ export default function AdminReports() {
     const daysPresent = dtrRows.filter(r => r.morning || r.afternoon).length
 
     const handlePrint = async () => {
-        const element = document.getElementById('print-area')
-        if (!element) return
-        
+        const pageEl = document.querySelector('#print-area .dtr-page')
+        if (!pageEl) return
+        const stageEl = pageEl.parentElement
+        const previewEl = stageEl?.parentElement
+        const saved = {
+            transform: pageEl.style.transform,
+            stageOverflow: stageEl?.style.overflow,
+            stageHeight: stageEl?.style.height,
+            previewOverflow: previewEl?.style.overflow,
+        }
+        // Capture the paper at full size, even when the preview is scaled to fit a phone.
+        pageEl.style.transform = 'none'
+        if (stageEl) { stageEl.style.overflow = 'visible'; stageEl.style.height = 'auto' }
+        if (previewEl) previewEl.style.overflow = 'visible'
         try {
             const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
                 import('html2canvas'),
                 import('jspdf'),
             ])
-            const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false })
+            const canvas = await html2canvas(pageEl, {
+                scale: 2,
+                useCORS: true,
+                logging: false,
+                backgroundColor: '#FFFFFF',
+                windowWidth: Math.max(1200, pageEl.scrollWidth + 80),
+                windowHeight: Math.max(1600, pageEl.scrollHeight + 80),
+            })
             const imgData = canvas.toDataURL('image/jpeg', 0.95)
             const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
-            
             const pdfWidth = pdf.internal.pageSize.getWidth()
             const imgHeight = (canvas.height * pdfWidth) / canvas.width
-            
             pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, imgHeight)
-            
             const safeName = selectedIntern?.full_name?.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'employee'
             pdf.save(`${safeName}_dtr_${selectedMonth}.pdf`)
         } catch (error) {
             console.error('Error generating PDF:', error)
             alert('Failed to generate PDF.')
+        } finally {
+            pageEl.style.transform = saved.transform
+            if (stageEl) { stageEl.style.overflow = saved.stageOverflow; stageEl.style.height = saved.stageHeight }
+            if (previewEl) previewEl.style.overflow = saved.previewOverflow
         }
     }
 
@@ -553,37 +609,28 @@ export default function AdminReports() {
             subtitle="Daily Time Record (DTR) generator and exports"
         >
             {/* Controls */}
-            <section className="card card-pad mb-3 fade-up d1">
-                <div className="row gap-1 mb-2">
-                    <span className="stat-ico ico-accent" style={{ width: 32, height: 32, borderRadius: 10 }}><IconReport width={16} height={16} /></span>
-                    <div>
-                        <p className="eyebrow">Generate &amp; export DTR</p>
-                        <p className="sub" style={{ fontSize: '0.76rem' }}>Choose an intern and a month, then build the record.</p>
-                    </div>
+            <section className="card card-pad mb-3 fade-up d1 report-controls">
+                <div className="report-head mb-2">
+                    <h2 className="title-md">Generate &amp; Export DTR</h2>
+                    <p className="sub">Choose an intern and a month, then build the record.</p>
                 </div>
 
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <div className="report-form">
                     {/* Intern searchable picker */}
-                    <div style={{ flex: 2, minWidth: 220, position: 'relative' }} ref={pickerRef}>
+                    <div className="report-field" ref={pickerRef}>
                         <label className="label" style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7 }}>
                             <IconUser width={12} height={12} /> Intern
                         </label>
 
                         {selectedInternId && selectedIntern ? (
-                            <div className="card-flat row gap-1" style={{ padding: '6px 10px', height: 46, borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)' }}>
-                                <div style={{
-                                    width: 32, height: 32, borderRadius: 11, flexShrink: 0,
-                                    display: 'grid', placeItems: 'center', color: '#fff',
-                                    fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '0.7rem',
-                                    background: 'linear-gradient(150deg, #84203A, #4A0F1C)',
-                                }}>
+                            <div className="report-selected">
+                                <span className="report-avatar">
                                     {selectedIntern.full_name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
-                                </div>
-                                <span className="grow strong" style={{ fontSize: '0.875rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedIntern.full_name}</span>
+                                </span>
+                                <span className="report-selected-name">{selectedIntern.full_name}</span>
                                 <button
                                     type="button"
-                                    className="input-action"
-                                    style={{ position: 'static', transform: 'none', width: 30, height: 30 }}
+                                    className="report-clear"
                                     onClick={() => { setSelectedInternId(''); setSelectedIntern(null); setInternSearch(''); setDtrRows([]) }}
                                     aria-label="Clear selected intern"
                                 >
@@ -599,45 +646,38 @@ export default function AdminReports() {
                                         className="input"
                                         placeholder="Search intern name…"
                                         value={internSearch}
+                                        autoComplete="off"
                                         onFocus={() => setInternPickerOpen(true)}
                                         onChange={e => { setInternSearch(e.target.value); setInternPickerOpen(true) }}
                                     />
                                 </div>
                                 {internPickerOpen && (
-                                    <div className="picker-popup" style={{ left: 0, right: 0, minWidth: 'unset', maxHeight: 240, overflowY: 'auto', padding: 6 }}>
+                                    <div className="intern-picker-popup" role="listbox" aria-label="Interns">
                                         {loadingInterns ? (
                                             <div style={{ padding: 16, display: 'flex', justifyContent: 'center' }}>
                                                 <span className="spinner" style={{ color: 'var(--accent)' }} />
                                             </div>
                                         ) : (() => {
                                             const filtered = interns.filter(i => i.full_name.toLowerCase().includes(internSearch.toLowerCase()))
-                                            return filtered.length === 0 ? (
-                                                <p className="sub center" style={{ padding: 14, fontSize: '0.8rem' }}>No interns found</p>
-                                            ) : filtered.map(intern => (
+                                            if (filtered.length === 0) {
+                                                return <p className="intern-picker-empty">No interns found</p>
+                                            }
+                                            return filtered.map(intern => (
                                                 <button
                                                     key={intern.id}
                                                     type="button"
+                                                    role="option"
+                                                    aria-selected="false"
+                                                    className="intern-picker-option"
                                                     onClick={() => { setSelectedInternId(String(intern.id)); setSelectedIntern(intern); setInternSearch(''); setInternPickerOpen(false) }}
-                                                    style={{
-                                                        display: 'flex', alignItems: 'center', gap: 10, width: '100%',
-                                                        padding: '9px 10px', background: 'none', border: 'none', cursor: 'pointer',
-                                                        textAlign: 'left', borderRadius: 12,
-                                                    }}
-                                                    onMouseOver={e => e.currentTarget.style.background = 'var(--surface-2)'}
-                                                    onMouseOut={e => e.currentTarget.style.background = 'none'}
                                                 >
-                                                    <div style={{
-                                                        width: 32, height: 32, borderRadius: 11, flexShrink: 0,
-                                                        display: 'grid', placeItems: 'center', color: '#fff',
-                                                        fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '0.7rem',
-                                                        background: 'linear-gradient(150deg, #84203A, #4A0F1C)',
-                                                    }}>
+                                                    <span className="report-avatar">
                                                         {intern.full_name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
-                                                    </div>
-                                                    <div>
-                                                        <p className="strong" style={{ fontSize: '0.84rem', margin: 0 }}>{intern.full_name}</p>
-                                                        <p className="sub" style={{ fontSize: '0.7rem', margin: 0 }}>{intern.required_hours || 600}h required</p>
-                                                    </div>
+                                                    </span>
+                                                    <span className="intern-picker-copy">
+                                                        <span className="intern-picker-name">{intern.full_name}</span>
+                                                        <span className="intern-picker-meta">{intern.required_hours || 600}h required</span>
+                                                    </span>
                                                 </button>
                                             ))
                                         })()}
@@ -648,7 +688,7 @@ export default function AdminReports() {
                     </div>
 
                     {/* Month picker */}
-                    <div style={{ flex: 1, minWidth: 170 }}>
+                    <div className="report-field">
                         <label className="label" style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7 }}>
                             <IconCalendar width={12} height={12} /> Month
                         </label>
@@ -660,11 +700,11 @@ export default function AdminReports() {
                     </div>
 
                     {/* Generate */}
-                    <div style={{ display: 'flex', alignItems: 'flex-end', flexShrink: 0 }}>
+                    <div className="report-generate">
                         <button
                             onClick={generateDTR}
                             disabled={!selectedInternId || !selectedMonth || loading}
-                            className="btn btn-primary"
+                            className="btn btn-primary report-generate-btn"
                             style={{ height: 46 }}
                         >
                             {loading ? <><span className="spinner" /> Generating…</> : <><IconReport /> Generate</>}
@@ -687,6 +727,41 @@ export default function AdminReports() {
             {/* DTR preview */}
             {dtrRows.length > 0 && (
                 <div id="print-area" className="fade-up d2">
+                    <div className="dtr-preview">
+                        <div className="dtr-preview-bar no-print" data-html2canvas-ignore="true">
+                            <span className="dtr-preview-label">A4 preview</span>
+                            <div className="segmented dtr-zoom-toggle" role="group" aria-label="Preview zoom">
+                                <button
+                                    type="button"
+                                    className={previewZoom === 'fit' ? 'active' : ''}
+                                    aria-pressed={previewZoom === 'fit'}
+                                    onClick={() => setPreviewZoom('fit')}
+                                >
+                                    Fit width
+                                </button>
+                                <button
+                                    type="button"
+                                    className={previewZoom === 'full' ? 'active' : ''}
+                                    aria-pressed={previewZoom === 'full'}
+                                    onClick={() => setPreviewZoom('full')}
+                                >
+                                    Full size
+                                </button>
+                            </div>
+                            <button type="button" className="btn btn-primary btn-sm dtr-preview-download" onClick={handlePrint} disabled={loading}>
+                                {loading ? <><span className="spinner" /> Preparing…</> : <><IconDownload width={14} height={14} /> Download PDF</>}
+                            </button>
+                        </div>
+                        <div
+                            className={`dtr-stage ${previewZoom === 'fit' ? 'is-fit' : 'is-full'}`}
+                            ref={dtrStageRef}
+                            style={previewZoom === 'fit' ? { height: Math.ceil(preview.height * preview.scale) + 24 } : undefined}
+                        >
+                            <div
+                                className="dtr-page"
+                                ref={dtrPageRef}
+                                style={{ transform: previewZoom === 'fit' ? `scale(${preview.scale})` : 'none' }}
+                            >
                     <div className="dtr-print-wrapper">
                         {/* Gov header */}
                         <div className="dtr-gov-header">
@@ -853,14 +928,11 @@ export default function AdminReports() {
                                 </div>
                             </div>
 
-                            {/* Print / PDF action */}
-                            <div data-html2canvas-ignore="true" className="no-print" style={{ padding: '16px 20px', borderTop: '1px solid #eee', display: 'flex', gap: 10, justifyContent: 'flex-end', background: 'var(--surface)', borderRadius: '0 0 24px 24px' }}>
-                                <button onClick={handlePrint} disabled={loading} className="btn btn-primary">
-                                    {loading ? <><span className="spinner" /> Downloading…</> : <><IconDownload /> Download PDF</>}
-                                </button>
+                        </div>
                             </div>
                         </div>
                     </div>
+                </div>
                 </div>
             )}
 
