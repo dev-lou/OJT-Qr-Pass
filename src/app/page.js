@@ -1,6 +1,7 @@
 'use client'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { BrandMark } from '@/components/Brand'
 
 export default function Home() {
   const router = useRouter()
@@ -14,8 +15,11 @@ export default function Home() {
   }, [router])
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ width: 36, height: 36, border: '3px solid rgba(201,168,76,0.2)', borderTopColor: '#C9A84C', borderRadius: '50%' }} className="animate-spin" />
+    <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+        <div className="fade-up"><BrandMark size={56} /></div>
+        <span className="spinner" style={{ color: 'var(--accent)' }} />
+      </div>
     </div>
   )
 }

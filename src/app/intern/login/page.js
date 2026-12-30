@@ -1,8 +1,13 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
 import { supabase } from '@/lib/supabase-browser'
+import { Brand, BrandMark } from '@/components/Brand'
+import ThemeToggle from '@/components/ThemeToggle'
+import {
+    IconUser, IconLock, IconEye, IconEyeOff, IconArrowRight,
+    IconPass, IconBolt, IconCalendar,
+} from '@/components/Icons'
 
 export default function InternLogin() {
     const router = useRouter()
@@ -44,100 +49,108 @@ export default function InternLogin() {
     }
 
     return (
-        <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem', position: 'relative', overflow: 'hidden' }}>
-            <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.6 }}
-                style={{ width: '100%', maxWidth: '26rem', position: 'relative', zIndex: 10 }}
-            >
-                {/* Logo Section */}
-                <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
-                    <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.2 }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '5rem', height: '5rem', borderRadius: '50%', background: 'linear-gradient(135deg, var(--maroon), var(--gold))', margin: '0 auto 1.5rem', boxShadow: '0 0 40px rgba(201,168,76,0.2)', border: '3px solid rgba(201,168,76,0.3)' }}>
-                            <svg width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="white" strokeWidth={2}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                        </div>
-                    </motion.div>
-                    <h1 style={{ fontSize: '2.5rem', fontWeight: 900, color: 'white', letterSpacing: '-0.04em', lineHeight: 1, margin: '0 0 0.5rem' }}>OJT Portal</h1>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '1rem', fontWeight: 500 }}>Sign in to track your training hours</p>
+        <div className="auth">
+            <aside className="auth-brand">
+                <span className="auth-ring r1" aria-hidden="true" />
+                <span className="auth-ring r2" aria-hidden="true" />
+                <div className="auth-ghost" aria-hidden="true"><BrandMark size={230} /></div>
+                <Brand onDark size={42} subtitle="ISUFST Dingle · CICI" />
+                <div className="auth-brand-copy">
+                    <p className="eyebrow">Intern Portal</p>
+                    <h2>Your hours,<br /><em>on the record.</em></h2>
+                    <p>One pass for every check-in. Present your QR at the admin terminal and watch your OJT progress build in real time.</p>
+                </div>
+                <div className="auth-features">
+                    <div className="auth-feature"><span className="ico"><IconPass width={15} height={15} /></span>Personal QR pass</div>
+                    <div className="auth-feature"><span className="ico"><IconBolt width={15} height={15} /></span>Live hour progress</div>
+                    <div className="auth-feature"><span className="ico"><IconCalendar width={15} height={15} /></span>Daily logbook</div>
+                </div>
+                <p className="auth-bottom">Designed and developed by Lou Vincent Baroro</p>
+            </aside>
+
+            <main className="auth-main">
+                <div className="auth-corner">
+                    <ThemeToggle />
                 </div>
 
-                {/* Card */}
-                <div className="holographic-gold" style={{ padding: '1px', borderRadius: '2rem', boxShadow: '0 30px 60px -12px rgba(0,0,0,0.6)' }}>
-                    <div className="glass-dark" style={{ padding: '2.5rem 2rem', borderRadius: '2rem' }}>
-                        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '0.625rem' }}>Username</label>
+                <div className="auth-card fade-up">
+                    <div className="auth-mobile-brand">
+                        <Brand size={40} subtitle="ISUFST Dingle · CICI" />
+                    </div>
+                    <div className="auth-heading">
+                        <p className="eyebrow">Intern Portal</p>
+                        <h1>Welcome back.</h1>
+                        <p>Sign in to continue tracking your training hours.</p>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="stack gap-2" noValidate>
+                        <div className="field">
+                            <label className="label" htmlFor="username">Username</label>
+                            <div className="input-wrap">
+                                <span className="input-ico"><IconUser /></span>
                                 <input
+                                    id="username"
                                     className="input"
                                     autoFocus
                                     type="text"
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value.replace(/\s/g, ''))}
-                                    placeholder="Enter your username"
+                                    placeholder="Your username"
                                     autoCapitalize="none"
                                     autoComplete="username"
-                                    style={{ height: '3.25rem' }}
                                 />
                             </div>
-
-                            <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '0.625rem' }}>Password</label>
-                                <div style={{ position: 'relative' }}>
-                                    <input
-                                        className="input"
-                                        type={showPassword ? 'text' : 'password'}
-                                        value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
-                                        placeholder="••••••••"
-                                        autoComplete="current-password"
-                                        style={{ height: '3.25rem', paddingRight: '3.5rem' }}
-                                    />
-                                    <button type="button" onClick={() => setShowPassword(v => !v)} style={{ position: 'absolute', right: '0.875rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: showPassword ? 'var(--gold)' : 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, lineHeight: 0, transition: 'color 0.2s' }}
-                                        onMouseOver={e => e.currentTarget.style.color = 'var(--gold)'}
-                                        onMouseOut={e => e.currentTarget.style.color = showPassword ? 'var(--gold)' : 'rgba(255,255,255,0.5)'}
-                                    >
-                                        {showPassword
-                                            ? <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>
-                                            : <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                                        }
-                                    </button>
-                                </div>
-                            </div>
-
-                            {error && (
-                                <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="alert alert-danger">
-                                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path d="M6 18L18 6M6 6l12 12" /></svg>
-                                    {error}
-                                </motion.div>
-                            )}
-
-                            <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', marginTop: '0.5rem', padding: '1.125rem', fontSize: '1.125rem' }}>
-                                <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent)', animation: 'shimmer 2.5s infinite linear' }} />
-                                {loading ? (
-                                    <svg className="animate-spin" width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="white" strokeWidth="3" opacity="0.3" /><path fill="white" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
-                                ) : (
-                                    <>Sign In <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg></>
-                                )}
-                            </button>
-                        </form>
-
-                        <div style={{ textAlign: 'center', marginTop: '1rem' }}>
-                            <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: 0 }}>
-                                Don&apos;t have an account?{' '}
-                                <button onClick={() => router.push('/intern/register')} style={{ color: 'var(--gold-light)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', fontSize: 'inherit' }}>
-                                    Register Now
-                                </button>
-                            </p>
                         </div>
+
+                        <div className="field">
+                            <label className="label" htmlFor="password">Password</label>
+                            <div className="input-wrap has-action">
+                                <span className="input-ico"><IconLock /></span>
+                                <input
+                                    id="password"
+                                    className="input"
+                                    type={showPassword ? 'text' : 'password'}
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="Your password"
+                                    autoComplete="current-password"
+                                />
+                                <button
+                                    type="button"
+                                    className="input-action"
+                                    onClick={() => setShowPassword(v => !v)}
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                >
+                                    {showPassword ? <IconEyeOff /> : <IconEye />}
+                                </button>
+                            </div>
+                        </div>
+
+                        {error && (
+                            <div className="alert alert-danger" role="alert">{error}</div>
+                        )}
+
+                        <button type="submit" disabled={loading} className="btn btn-primary btn-lg btn-block" style={{ marginTop: 6 }}>
+                            {loading ? <><span className="spinner" /> Signing in…</> : <>Sign in <IconArrowRight /></>}
+                        </button>
+                    </form>
+
+                    <p className="auth-foot">
+                        New intern?{' '}
+                        <button type="button" className="link-btn" onClick={() => router.push('/intern/register')}>Create your pass</button>
+                    </p>
+
+                    <div className="auth-divider">or</div>
+                    <p className="auth-foot" style={{ marginTop: 12 }}>
+                        <button type="button" className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => router.push('/admin/login')}>Administrator sign in</button>
+                    </p>
+                    <div className="auth-note">
+                        <span>QR check-in</span>
+                        <span>Live hours</span>
+                        <span>Daily logbook</span>
                     </div>
                 </div>
-                <div style={{ marginTop: '3rem', textAlign: 'center' }}>
-                    <p style={{ fontSize: '0.6875rem', color: 'rgba(255,255,255,0.15)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Designed and developed by Lou Vincent Baroro</p>
-                </div>
-            </motion.div>
+            </main>
         </div>
     )
 }

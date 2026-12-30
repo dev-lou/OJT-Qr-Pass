@@ -1,42 +1,65 @@
 import './globals.css'
+import ToastHost from '@/components/Toast'
+import { Fraunces, Manrope, IBM_Plex_Mono } from 'next/font/google'
+
+// Display: Fraunces — variable editorial serif with SOFT + WONK axes
+// (the "twisted" swashes and quirky curves on headings and italic phrases).
+const display = Fraunces({
+  subsets: ['latin'],
+  axes: ['SOFT', 'WONK', 'opsz'],
+  style: ['normal', 'italic'],
+  variable: '--font-display',
+  display: 'swap',
+})
+
+const body = Manrope({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-body',
+  display: 'swap',
+})
+
+const mono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-mono',
+  display: 'swap',
+})
 
 export const metadata = {
-  title: 'OJT Attendance System — ISUFST Dingle Campus',
-  description: 'On-the-Job Training attendance tracker with QR scanning for intern hour tracking | CICT Department',
+  title: 'OJT Pass — ISUFST Dingle Campus',
+  description: 'On-the-Job Training attendance tracker with QR scanning for intern hour tracking | CICI Department',
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'black-translucent',
-    title: 'OJT Tracker',
+    statusBarStyle: 'default',
+    title: 'OJT Pass',
   },
 }
 
-// Separate viewport export per Next.js 14+ recommendation
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#0f172a',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F3EEE6' },
+    { media: '(prefers-color-scheme: dark)', color: '#0E0A0E' },
+  ],
 }
 
+// Runs before first paint so the saved theme never flashes.
+const themeInit = `try{var t=localStorage.getItem('ojt-theme');document.documentElement.dataset.theme=t==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}`
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="light" suppressHydrationWarning className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <head>
-        {/* Preconnect to Google Fonts for faster font loading */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* Load only needed weights; display=swap prevents invisible text */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap"
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body>
-        <div className="glow-ambient-top" aria-hidden="true" />
-        <div className="glow-ambient-bottom" aria-hidden="true" />
+        <div className="grain" aria-hidden="true" />
         {children}
+        <ToastHost />
       </body>
     </html>
   )

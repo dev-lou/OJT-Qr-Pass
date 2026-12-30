@@ -1,9 +1,11 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { supabase } from '@/lib/supabase-browser'
 import QRCode from 'react-qr-code'
+import { supabase } from '@/lib/supabase-browser'
+import AdminShell from '@/components/AdminShell'
+import { BrandMark } from '@/components/Brand'
+import { IconPrint, IconIdCard } from '@/components/Icons'
 
 export default function AdminPrintIDs() {
     const router = useRouter()
@@ -30,7 +32,7 @@ export default function AdminPrintIDs() {
 
     return (
         <>
-            {/* ─── Professional Print CSS for ID Cards ─── */}
+            {/* Professional print CSS for ID cards */}
             <style>{`
                 @page {
                     size: letter portrait;
@@ -52,7 +54,8 @@ export default function AdminPrintIDs() {
                         width: 100%;
                     }
                     .no-print { display: none !important; }
-                    
+                    .grain, .sidebar, .topbar, .mobile-nav { display: none !important; }
+
                     .id-grid {
                         display: grid !important;
                         grid-template-columns: repeat(2, 1fr) !important;
@@ -69,86 +72,94 @@ export default function AdminPrintIDs() {
                 }
             `}</style>
 
-            <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)', padding: '1rem 1.25rem', position: 'relative' }}>
-                <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-                    
-                    {/* Header */}
-                    <div className="no-print" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '2rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                            <button onClick={() => router.push('/admin/dashboard')} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)', color: 'white', padding: '0.625rem', borderRadius: '0.75rem', cursor: 'pointer' }}>
-                                <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                            </button>
-                            <div>
-                                <h1 style={{ fontSize: '1.5rem', fontWeight: 900, color: 'white', margin: 0 }}>Printable Intern IDs</h1>
-                                <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', margin: 0 }}>Standard 2.125" x 3.375" layout for printing</p>
-                            </div>
-                        </div>
-                        <button onClick={handlePrint} disabled={loading} className="btn-primary" style={{ padding: '0.75rem 1.75rem', display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
-                            Print Cards
-                        </button>
+            <AdminShell
+                active="ids"
+                title="ID Cards"
+                subtitle="Printable CR80 intern passes with QR codes"
+                actions={
+                    <button onClick={handlePrint} disabled={loading} className="btn btn-primary btn-sm">
+                        <IconPrint width={15} height={15} /> Print cards
+                    </button>
+                }
+            >
+                {loading ? (
+                    <div className="stats-grid">
+                        {[...Array(6)].map((_, i) => (
+                            <div key={i} className="skeleton" style={{ height: '2.125in', borderRadius: 8 }} />
+                        ))}
                     </div>
-
-                    {loading ? (
-                        <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem' }}>
-                            <div className="animate-spin" style={{ width: 40, height: 40, border: '4px solid rgba(201,168,76,0.2)', borderTopColor: 'var(--gold)', borderRadius: '50%' }} />
-                        </div>
-                    ) : (
-                        <div id="print-area">
-                            <div className="id-grid" style={{ 
-                                display: 'grid', 
-                                gridTemplateColumns: 'repeat(auto-fill, minmax(3.375in, 1fr))', 
-                                gap: '1.5rem',
-                                justifyContent: 'center'
-                            }}>
-                                {interns.map((intern) => (
-                                    <div key={intern.id} className="id-card" style={{
-                                        width: '3.375in',   // Standard CR80 ID Card dimensions swapped for vertical
-                                        height: '2.125in',  // Horizontal alignment is usually easier for lanyards
+                ) : interns.length === 0 ? (
+                    <div className="card empty">
+                        <div className="empty-ico"><IconIdCard width={24} height={24} /></div>
+                        No interns registered yet.
+                    </div>
+                ) : (
+                    <div id="print-area">
+                        <div
+                            className="id-grid"
+                            style={{
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(auto-fill, minmax(3.375in, 1fr))',
+                                gap: '1.25rem',
+                                justifyContent: 'center',
+                            }}
+                        >
+                            {interns.map((intern) => (
+                                <div
+                                    key={intern.id}
+                                    className="id-card"
+                                    style={{
+                                        width: '3.375in',
+                                        height: '2.125in',
                                         background: 'white',
                                         borderRadius: '0.25rem',
-                                        boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
+                                        boxShadow: '0 14px 30px -12px rgba(20,20,30,0.25)',
                                         overflow: 'hidden',
                                         display: 'flex',
                                         position: 'relative',
-                                        border: '1px solid #ccc',
-                                        margin: '0 auto'
-                                    }}>
-                                        {/* Left Side: Branding & Info */}
-                                        <div style={{ flex: 1, padding: '0.2in', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', borderRight: '2px dashed #eee' }}>
-                                            <div>
-                                                <div style={{ fontSize: '0.35in', fontWeight: 900, color: '#7B1C1C', lineHeight: 1, letterSpacing: '-0.02em', textTransform: 'uppercase' }}>ISUFST</div>
-                                                <div style={{ fontSize: '0.1in', fontWeight: 700, color: '#666', marginTop: '2px' }}>DINGLE CAMPUS | CICT </div>
-                                                <div style={{ fontSize: '0.08in', color: '#b48e36', fontWeight: 800, marginTop: '2px', letterSpacing: '0.05em' }}>OJT TRAINEE PASS</div>
-                                            </div>
-                                            
-                                            <div style={{ marginTop: 'auto' }}>
-                                                <div style={{ fontSize: '0.18in', fontWeight: 800, color: '#111', lineHeight: 1.1, wordWrap: 'break-word' }}>
-                                                    {intern.full_name}
-                                                </div>
-                                                <div style={{ fontSize: '0.09in', fontWeight: 600, color: '#777', textTransform: 'uppercase', marginTop: '4px' }}>
-                                                    ID: {intern.uuid ? intern.uuid.split('-')[0] : 'N/A'}
+                                        border: '1px solid #e5e5e5',
+                                        margin: '0 auto',
+                                    }}
+                                >
+                                    {/* Left: branding + info */}
+                                    <div style={{ flex: 1, padding: '0.2in', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', borderRight: '2px dashed #eee' }}>
+                                        <div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                <BrandMark size={22} radius={7} style={{ boxShadow: 'none' }} />
+                                                <div>
+                                                    <div style={{ fontSize: '0.26in', fontWeight: 900, color: '#7B1C1C', lineHeight: 1, letterSpacing: '-0.02em', textTransform: 'uppercase', fontFamily: 'var(--font-display)' }}>ISUFST</div>
+                                                    <div style={{ fontSize: '0.085in', fontWeight: 700, color: '#666', marginTop: '1px', letterSpacing: '0.04em' }}>DINGLE CAMPUS · CICI</div>
                                                 </div>
                                             </div>
+                                            <div style={{ fontSize: '0.075in', color: '#7B1C1C', fontWeight: 800, marginTop: '6px', letterSpacing: '0.12em' }}>OJT TRAINEE PASS</div>
                                         </div>
 
-                                        {/* Right Side: QR Code Area */}
-                                        <div style={{ width: '1.2in', background: '#fafafa', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.1in' }}>
-                                            <div style={{ background: 'white', padding: '0.05in', borderRadius: '4px', border: '1px solid #eee' }}>
-                                                <QRCode value={intern.uuid || 'N/A'} size={80} level="M" />
+                                        <div style={{ marginTop: 'auto' }}>
+                                            <div style={{ fontSize: '0.175in', fontWeight: 800, color: '#111', lineHeight: 1.1, wordBreak: 'break-word', fontFamily: 'var(--font-display)' }}>
+                                                {intern.full_name}
                                             </div>
-                                            <div style={{ fontSize: '0.07in', color: '#aaa', marginTop: '0.05in', textAlign: 'center', fontWeight: 600 }}>SCAN TO LOG</div>
+                                            <div style={{ fontSize: '0.085in', fontWeight: 600, color: '#777', textTransform: 'uppercase', marginTop: '4px', letterSpacing: '0.06em' }}>
+                                                ID: {intern.uuid ? intern.uuid.split('-')[0] : 'N/A'}
+                                            </div>
                                         </div>
-
-                                        {/* Colored Accent Strip */}
-                                        <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '0.05in', background: '#7B1C1C' }} />
                                     </div>
-                                ))}
-                            </div>
+
+                                    {/* Right: QR area */}
+                                    <div style={{ width: '1.2in', background: '#fafafa', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.1in' }}>
+                                        <div style={{ background: 'white', padding: '0.05in', borderRadius: '4px', border: '1px solid #eee' }}>
+                                            <QRCode value={intern.uuid || 'N/A'} size={80} level="M" />
+                                        </div>
+                                        <div style={{ fontSize: '0.065in', color: '#999', marginTop: '0.05in', textAlign: 'center', fontWeight: 700, letterSpacing: '0.08em' }}>SCAN TO LOG</div>
+                                    </div>
+
+                                    {/* Accent strip */}
+                                    <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '0.05in', background: 'linear-gradient(180deg, #8E2036, #4A0F1C)' }} />
+                                </div>
+                            ))}
                         </div>
-                    )}
-                </div>
-            </div>
+                    </div>
+                )}
+            </AdminShell>
         </>
     )
 }

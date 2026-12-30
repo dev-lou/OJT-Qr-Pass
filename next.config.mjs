@@ -10,7 +10,7 @@ const nextConfig = {
 
   // Tree-shake large packages to only import what's used
   experimental: {
-    optimizePackageImports: ['framer-motion', 'sweetalert2'],
+    optimizePackageImports: ['sweetalert2'],
   },
 };
 
