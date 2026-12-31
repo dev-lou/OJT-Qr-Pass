@@ -638,7 +638,7 @@ export default function AdminScanner() {
                         </div>
                     )}
                     <div style={{ padding: '14px 16px 16px' }}>
-                        <button onClick={scanning ? stopScanner : startScanner} className={`btn btn-lg btn-block ${scanning ? 'btn-danger' : 'btn-primary'}`}>
+                        <button onClick={scanning ? stopScanner : startScanner} className={`btn btn-lg btn-block ${scanning ? 'btn-danger btn-danger-solid' : 'btn-primary'}`}>
                             {scanning ? <><IconStop /> Stop scanner</> : <><IconCamera /> Start scanner</>}
                         </button>
                     </div>
