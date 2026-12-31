@@ -28,6 +28,7 @@ const mono = IBM_Plex_Mono({
 })
 
 export const metadata = {
+  metadataBase: new URL('https://ojt-qr.vercel.app'),
   title: 'OJT Pass — ISUFST Dingle Campus',
   description: 'On-the-Job Training attendance tracker with QR scanning for intern hour tracking | CICI Department',
   applicationName: 'OJT Pass',
@@ -38,12 +39,27 @@ export const metadata = {
   },
   icons: {
     icon: [
+      { url: '/favicon.ico', sizes: 'any' },
       { url: '/icon.svg', type: 'image/svg+xml' },
       { url: '/icons/icon-32.png', sizes: '32x32', type: 'image/png' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     ],
-    shortcut: '/icons/icon-32.png',
+    shortcut: '/favicon.ico',
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+  openGraph: {
+    title: 'OJT Pass — ISUFST Dingle Campus',
+    description: 'On-the-Job Training attendance tracker with QR scanning for intern hour tracking | CICI Department',
+    url: 'https://ojt-qr.vercel.app',
+    siteName: 'OJT Pass',
+    images: [{ url: '/icons/icon-512.png', width: 512, height: 512, alt: 'OJT Pass logo' }],
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'OJT Pass — ISUFST Dingle Campus',
+    description: 'On-the-Job Training attendance tracker with QR scanning for intern hour tracking | CICI Department',
+    images: ['/icons/icon-512.png'],
   },
 }
 
