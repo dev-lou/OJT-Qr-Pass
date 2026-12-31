@@ -25,6 +25,7 @@ export default function AdminInterns() {
     const ITEMS_PER_PAGE = 10
 
     const [managingAttendanceIntern, setManagingAttendanceIntern] = useState(null)
+    const openedFromQueryRef = useRef(false)
 
     // Auth check
     useEffect(() => {
@@ -86,6 +87,32 @@ export default function AdminInterns() {
     }, [])
 
     useEffect(() => { fetchInterns() }, [fetchInterns])
+
+    // Global search lands here with ?intern=<id>; open that intern's logs once.
+    useEffect(() => {
+        if (loading || openedFromQueryRef.current) return
+        const params = new URLSearchParams(window.location.search)
+        const targetId = params.get('intern')
+        if (!targetId) return
+        openedFromQueryRef.current = true
+        const target = interns.find(i => String(i.id) === targetId)
+        params.delete('intern')
+        const qs = params.toString()
+        window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''))
+        if (target) setManagingAttendanceIntern(target)
+    }, [interns, loading])
+
+    // Global search used while already on this page: open logs without a reload.
+    useEffect(() => {
+        const onOpenIntern = (event) => {
+            const detail = event.detail
+            if (!detail?.id) return
+            const full = interns.find(i => i.id === detail.id)
+            setManagingAttendanceIntern(full || detail)
+        }
+        window.addEventListener('ojt-open-intern', onOpenIntern)
+        return () => window.removeEventListener('ojt-open-intern', onOpenIntern)
+    }, [interns])
 
     const restoreIntern = useCallback((intern) => {
         setInterns((prev) => {

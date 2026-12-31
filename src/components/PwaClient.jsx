@@ -20,10 +20,47 @@ export default function PwaClient() {
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
     if (process.env.NODE_ENV !== 'production') return
-    const register = () => navigator.serviceWorker.register('/sw.js').catch(() => {})
+    let cancelled = false
+    const sendAssets = (reg) => {
+      if (cancelled) return
+      const worker = reg.active || navigator.serviceWorker.controller
+      if (!worker) return
+      try {
+        const urls = performance.getEntriesByType('resource')
+          .map((entry) => entry.name)
+          .filter((raw) => {
+            try {
+              const url = new URL(raw)
+              return url.origin === window.location.origin && (
+                url.pathname.startsWith('/_next/static/') ||
+                url.pathname.startsWith('/icons/') ||
+                url.pathname === '/icon.svg'
+              )
+            } catch { return false }
+          })
+        worker.postMessage({
+          type: 'CACHE_URLS',
+          urls,
+          page: window.location.pathname + window.location.search,
+        })
+      } catch { /* ignore */ }
+    }
+    const register = () => {
+      navigator.serviceWorker.register('/sw.js')
+        .then((reg) => {
+          if (!cancelled) sendAssets(reg)
+          navigator.serviceWorker.ready.then((readyReg) => {
+            if (!cancelled) sendAssets(readyReg)
+          }).catch(() => {})
+        })
+        .catch(() => {})
+    }
     if (document.readyState === 'complete') register()
     else window.addEventListener('load', register)
-    return () => window.removeEventListener('load', register)
+    return () => {
+      cancelled = true
+      window.removeEventListener('load', register)
+    }
   }, [])
 
   // Listen for install availability / iOS Safari

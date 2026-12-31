@@ -1,11 +1,13 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { Brand, BrandMark } from './Brand'
 import ThemeToggle from './ThemeToggle'
+import Modal from './Modal'
+import { supabase } from '@/lib/supabase-browser'
 import {
   IconDashboard, IconScan, IconUsers, IconReport, IconIdCard,
-  IconLogout, IconPass, IconUpload, IconClock,
+  IconLogout, IconPass, IconUpload, IconClock, IconSearch, IconChevronRight,
 } from './Icons'
 import { getQueueCount, migrateLegacyQueue, subscribeQueue } from '@/utils/scanQueue'
 
@@ -41,6 +43,10 @@ export default function AdminShell({ active, title, subtitle, actions, children,
   const [ready, setReady] = useState(false)
   const [queueCount, setQueueCount] = useState(0)
   const [pendingPath, setPendingPath] = useState(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchInterns, setSearchInterns] = useState([])
+  const [searchLoading, setSearchLoading] = useState(false)
 
   // Clear the pending state once the new page is on screen.
   useEffect(() => { setPendingPath(null) }, [pathname])
@@ -98,6 +104,57 @@ export default function AdminShell({ active, title, subtitle, actions, children,
       window.removeEventListener('online', refresh)
     }
   }, [active])
+
+  const loadSearchInterns = useCallback(async () => {
+    if (!supabase) return
+    setSearchLoading(true)
+    try {
+      const { data } = await supabase
+        .from('interns')
+        .select('id, full_name, username')
+        .order('full_name')
+      setSearchInterns(data || [])
+    } catch { /* ignore */ }
+    finally { setSearchLoading(false) }
+  }, [])
+
+  const openSearch = useCallback(() => {
+    setSearchQuery('')
+    setSearchOpen(true)
+    loadSearchInterns()
+  }, [loadSearchInterns])
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        openSearch()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [openSearch])
+
+  const openInternLogs = (intern) => {
+    setSearchOpen(false)
+    setSearchQuery('')
+    if (pathname === '/admin/interns') {
+      window.dispatchEvent(new CustomEvent('ojt-open-intern', { detail: intern }))
+      return
+    }
+    setPendingPath('/admin/interns')
+    router.push(`/admin/interns?intern=${encodeURIComponent(intern.id)}`)
+  }
+
+  const searchTerm = searchQuery.trim().toLowerCase()
+  const searchMatches = searchTerm
+    ? searchInterns.filter((intern) => {
+      const name = (intern.full_name || '').toLowerCase()
+      const username = (intern.username || '').toLowerCase()
+      return name.includes(searchTerm) || username.includes(searchTerm)
+    })
+    : searchInterns
+  const searchShown = searchMatches.slice(0, 24)
 
   const prefetch = (path) => {
     try { router.prefetch(path) } catch (e) { /* ignore */ }
@@ -197,6 +254,16 @@ export default function AdminShell({ active, title, subtitle, actions, children,
               {subtitle && <p>{subtitle}</p>}
             </div>
             <div className="topbar-actions">
+              <button
+                type="button"
+                className="topbar-search-trigger"
+                onClick={openSearch}
+                aria-label="Search interns"
+                title="Search interns (Ctrl+K)"
+              >
+                <IconSearch width={16} height={16} />
+                <span>Search interns</span>
+              </button>
               {actions}
               <ThemeToggle className="topbar-theme" />
             </div>
@@ -258,6 +325,70 @@ export default function AdminShell({ active, title, subtitle, actions, children,
           More
         </button>
       </nav>
+
+      <Modal
+        open={searchOpen}
+        onOpenChange={(open) => { setSearchOpen(open); if (!open) setSearchQuery('') }}
+        title="Search interns"
+        ariaLabel="Search interns"
+        centered
+        maxWidth={500}
+      >
+        <div className="modal-body admin-search-body">
+          <div className="input-wrap">
+            <span className="input-ico"><IconSearch /></span>
+            <input
+              className="input"
+              type="text"
+              placeholder="Search by name or username"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchShown[0]) {
+                  e.preventDefault()
+                  openInternLogs(searchShown[0])
+                }
+              }}
+              aria-label="Search interns by name or username"
+              autoFocus
+            />
+          </div>
+
+          <div className="admin-search-results">
+            {searchLoading ? (
+              <div className="admin-search-loading">
+                {[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 52, borderRadius: 14 }} />)}
+              </div>
+            ) : searchShown.length === 0 ? (
+              <div className="admin-search-empty">
+                {searchTerm ? `No intern found for “${searchQuery.trim()}”.` : 'No interns yet.'}
+              </div>
+            ) : (
+              searchShown.map((intern) => {
+                const initials = (intern.full_name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+                return (
+                  <button
+                    key={intern.id}
+                    type="button"
+                    className="admin-search-row"
+                    onClick={() => openInternLogs(intern)}
+                  >
+                    <span className="intern-avatar" aria-hidden="true">{initials}</span>
+                    <span className="admin-search-copy">
+                      <span className="admin-search-name">{intern.full_name}</span>
+                      <span className="admin-search-username">@{intern.username}</span>
+                    </span>
+                    <IconChevronRight width={16} height={16} />
+                  </button>
+                )
+              })
+            )}
+          </div>
+          {!searchLoading && searchMatches.length > searchShown.length && (
+            <p className="admin-search-more">Showing {searchShown.length} of {searchMatches.length}. Type more to narrow the list.</p>
+          )}
+        </div>
+      </Modal>
 
     </div>
   )

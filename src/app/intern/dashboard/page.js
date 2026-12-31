@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import QRCode from 'react-qr-code'
 import { supabase } from '@/lib/supabase-browser'
 import { calculateTotalOjtHours, formatHours, formatManilaTime } from '@/utils/time'
+import { readInternCache, writeInternCache, clearInternCache, filterAttendanceByFilter } from '@/utils/internCache'
 import { Tabs } from '@base-ui/react/tabs'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Toggle } from '@base-ui/react/toggle'
@@ -20,6 +21,7 @@ import { NavPassIcon, NavLogbookIcon, NavProfileIcon } from '@/components/NavIco
 import {
     IconHistory, IconEdit, IconCalendar, IconLogout,
     IconChevronLeft, IconChevronRight, IconClock, IconEye, IconEyeOff,
+    IconRefresh, IconWifiOff,
 } from '@/components/Icons'
 
 const NAV_TABS = [
@@ -128,6 +130,104 @@ function HeroCard({ totalHours, requiredHours, progressPercent }) {
     )
 }
 
+const getManilaHour = () => Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Manila' }))
+const getLogHour = (iso) => Number(new Date(iso).toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Manila' }))
+
+// Today's attendance card — shows the intern's current status at a glance.
+function TodayCard({ attendance }) {
+    const info = useMemo(() => {
+        const now = new Date()
+        const todayKey = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+        const nowHr = getManilaHour()
+        const rows = (attendance || []).filter(row => {
+            if (!row.time_in) return false
+            return new Date(row.time_in).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) === todayKey
+        })
+        const morning = rows.find(r => getLogHour(r.time_in) < 12) || null
+        const afternoon = rows.find(r => getLogHour(r.time_in) >= 12) || null
+
+        const isMissing = (rec) => {
+            if (!rec?.time_in) return false
+            if (rec.time_out) return rec.time_out === rec.time_in
+            return getLogHour(rec.time_in) < 12 && nowHr >= 13
+        }
+
+        const hasMissing = rows.some(isMissing)
+        const active = rows.find(r => r.time_in && !r.time_out && !isMissing(r)) || null
+        const lastOut = rows
+            .filter(r => r.time_out && r.time_out !== r.time_in)
+            .sort((a, b) => new Date(b.time_out) - new Date(a.time_out))[0] || null
+
+        let tone = 'idle'
+        let label = 'Not checked in yet'
+        if (hasMissing) {
+            tone = 'danger'
+            label = 'Missing time-out'
+        } else if (active) {
+            tone = 'active'
+            label = `Checked in · ${formatManilaTime(active.time_in)}`
+        } else if (rows.length > 0) {
+            tone = 'done'
+            label = lastOut ? `Checked out · ${formatManilaTime(lastOut.time_out)}` : 'Checked in today'
+        }
+
+        const dayHours = rows.reduce((sum, r) => {
+            if (!r.time_in || !r.time_out || r.time_out === r.time_in) return sum
+            return sum + (new Date(r.time_out) - new Date(r.time_in)) / 3600000
+        }, 0)
+
+        const dateLabel = now.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' })
+        return { morning, afternoon, hasMissing, tone, label, dayHours, dateLabel, isMissing }
+    }, [attendance])
+
+    const { morning, afternoon, tone, label, dayHours, dateLabel, isMissing } = info
+
+    const renderOut = (rec) => {
+        if (rec?.time_out) {
+            if (rec.time_out === rec.time_in) return <span className="time-pill t-danger">No out</span>
+            return <span className="time-pill t-out">{formatManilaTime(rec.time_out)}</span>
+        }
+        if (rec?.time_in) {
+            if (isMissing(rec)) return <span className="time-pill t-danger">No out</span>
+            return <span className="time-pill t-warn">Active</span>
+        }
+        return <span className="t-muted">—</span>
+    }
+
+    return (
+        <section className={`today-card today-card-${tone}`} aria-label="Today's attendance">
+            <div className="today-card-head">
+                <div className="today-card-copy">
+                    <p className="today-card-k">Today · {dateLabel}</p>
+                    <p className="today-card-status">
+                        <span className="today-card-dot" aria-hidden="true" />
+                        {label}
+                    </p>
+                </div>
+                {dayHours > 0 && <span className="today-card-hours">{formatHours(dayHours)}</span>}
+            </div>
+            <div className="today-card-times">
+                <div className="today-card-cell">
+                    <span className="k">AM in</span>
+                    {morning?.time_in ? <span className="time-pill t-in">{formatManilaTime(morning.time_in)}</span> : <span className="t-muted">—</span>}
+                </div>
+                <div className="today-card-cell">
+                    <span className="k">AM out</span>
+                    {renderOut(morning)}
+                </div>
+                <div className="today-card-cell">
+                    <span className="k">PM in</span>
+                    {afternoon?.time_in ? <span className="time-pill t-in">{formatManilaTime(afternoon.time_in)}</span> : <span className="t-muted">—</span>}
+                </div>
+                <div className="today-card-cell">
+                    <span className="k">PM out</span>
+                    {renderOut(afternoon)}
+                </div>
+            </div>
+        </section>
+    )
+}
+
 export default function InternDashboard() {
     const router = useRouter()
     const [uuid, setUuid] = useState(null)
@@ -142,6 +242,17 @@ export default function InternDashboard() {
     const [logLoading, setLogLoading] = useState(true)
     const [currentPage, setCurrentPage] = useState(1)
     const ITEMS_PER_PAGE = 10
+
+    // Offline + refresh
+    const [isOffline, setIsOffline] = useState(false)
+    const [cacheSavedAt, setCacheSavedAt] = useState(null)
+    const [refreshing, setRefreshing] = useState(false)
+    const [pull, setPull] = useState(0)
+    const pageRef = useRef(null)
+    const refreshingRef = useRef(false)
+    const refreshAllRef = useRef(null)
+    const attendanceRef = useRef([])
+    attendanceRef.current = attendance
 
     // Edit profile modal
     const [isEditModalOpen, setIsEditModalOpen] = useState(false)
@@ -167,10 +278,22 @@ export default function InternDashboard() {
         setUuid(stored)
     }, [router])
 
+    // Show the saved copy at once, before the network answers.
+    useEffect(() => {
+        if (!uuid) return
+        const cached = readInternCache(uuid)
+        if (!cached) return
+        setIntern(cached.intern)
+        setAttendance(cached.attendance)
+        setCacheSavedAt(cached.savedAt)
+        setLoading(false)
+    }, [uuid])
+
     // Initial page load: intern profile + full attendance (for hours and pass tab)
     const loadProfile = useCallback(async () => {
-        if (!uuid || !supabase) return
-        setLoading(true)
+        if (!uuid || !supabase) return null
+        const cached = readInternCache(uuid)
+        if (!cached) setLoading(true)
         try {
             const { data: internData, error: internError } = await supabase
                 .from('interns')
@@ -179,7 +302,7 @@ export default function InternDashboard() {
                 .single()
 
             if (internError) throw internError
-            if (!internData) return
+            if (!internData) return null
 
             setIntern(internData)
 
@@ -207,12 +330,27 @@ export default function InternDashboard() {
             }
 
             setAttendance(allLogs)
+            const savedAt = writeInternCache(uuid, internData, allLogs)
+            setCacheSavedAt(savedAt || Date.now())
+            setIsOffline(false)
+            return { internData, attendance: allLogs }
         } catch (err) {
             console.error('Failed to load data:', err)
-            if (err.code === 'PGRST116') {
+            if (err?.code === 'PGRST116') {
+                clearInternCache(uuid)
                 localStorage.removeItem('intern_uuid')
                 router.replace('/intern/login')
+                return null
             }
+            if (cached) {
+                setIntern(cached.intern)
+                setAttendance(cached.attendance)
+                setCacheSavedAt(cached.savedAt)
+                setIsOffline(true)
+                return { internData: cached.intern, attendance: cached.attendance }
+            }
+            setIsOffline(typeof navigator !== 'undefined' ? !navigator.onLine : true)
+            return null
         } finally {
             setLoading(false)
         }
@@ -224,14 +362,15 @@ export default function InternDashboard() {
 
     // Logbook filter query: only the logbook list shows a skeleton, the page stays put
     const logReqRef = useRef(0)
-    const loadLogbook = useCallback(async () => {
-        if (!uuid || !supabase || !intern) return
+    const loadLogbook = useCallback(async (internOverride) => {
+        const target = internOverride || intern
+        if (!uuid || !supabase || !target) return
         const reqId = ++logReqRef.current
         setLogLoading(true)
         try {
             let logQuery = supabase.from('attendance')
                 .select('*')
-                .eq('intern_id', intern.id)
+                .eq('intern_id', target.id)
                 .order('time_in', { ascending: false })
 
             if (filterType === 'day' && filterDate) {
@@ -252,6 +391,11 @@ export default function InternDashboard() {
             setLogbookData(logDisplayData || [])
         } catch (err) {
             console.error('Failed to load logbook:', err)
+            if (reqId !== logReqRef.current) return
+            const cached = readInternCache(uuid)
+            const localLogs = attendanceRef.current.length ? attendanceRef.current : (cached?.attendance || [])
+            setLogbookData(filterAttendanceByFilter(localLogs, filterType, filterDate, filterMonth))
+            setIsOffline(true)
         } finally {
             if (reqId === logReqRef.current) setLogLoading(false)
         }
@@ -261,7 +405,87 @@ export default function InternDashboard() {
         if (intern) loadLogbook()
     }, [intern, loadLogbook])
 
+    const refreshAll = useCallback(async () => {
+        if (refreshingRef.current) return
+        refreshingRef.current = true
+        setRefreshing(true)
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            toast.info('You are offline', 'Showing your saved pass and logbook.')
+        }
+        try {
+            const fresh = await loadProfile()
+            await loadLogbook(fresh?.internData)
+        } finally {
+            refreshingRef.current = false
+            setRefreshing(false)
+            setPull(0)
+        }
+    }, [loadProfile, loadLogbook])
+    refreshAllRef.current = refreshAll
+
+    // Refresh again when the phone gets its connection back.
+    useEffect(() => {
+        const goOnline = () => { setIsOffline(false); refreshAllRef.current?.() }
+        const goOffline = () => setIsOffline(true)
+        window.addEventListener('online', goOnline)
+        window.addEventListener('offline', goOffline)
+        return () => {
+            window.removeEventListener('online', goOnline)
+            window.removeEventListener('offline', goOffline)
+        }
+    }, [])
+
+    // Pull down from the top of the page to refresh (phone gesture).
+    useEffect(() => {
+        const el = pageRef.current
+        if (!el || !intern) return
+        const THRESHOLD = 64
+        const state = { startY: 0, tracking: false, dist: 0 }
+
+        const onStart = (e) => {
+            if (e.touches.length !== 1 || refreshingRef.current) return
+            if (window.scrollY > 0) return
+            state.startY = e.touches[0].clientY
+            state.tracking = true
+            state.dist = 0
+        }
+        const onMove = (e) => {
+            if (!state.tracking) return
+            const dy = e.touches[0].clientY - state.startY
+            if (dy <= 0 || window.scrollY > 0) {
+                if (state.dist > 0) { state.dist = 0; setPull(0) }
+                return
+            }
+            const dist = Math.min(96, dy * 0.45)
+            state.dist = dist
+            setPull(dist)
+            if (dist > 2 && e.cancelable) e.preventDefault()
+        }
+        const onEnd = () => {
+            if (!state.tracking) return
+            state.tracking = false
+            if (state.dist >= THRESHOLD) {
+                setPull(THRESHOLD)
+                refreshAllRef.current?.()
+            } else {
+                setPull(0)
+            }
+        }
+
+        el.addEventListener('touchstart', onStart, { passive: true })
+        el.addEventListener('touchmove', onMove, { passive: false })
+        el.addEventListener('touchend', onEnd, { passive: true })
+        el.addEventListener('touchcancel', onEnd, { passive: true })
+        return () => {
+            el.removeEventListener('touchstart', onStart)
+            el.removeEventListener('touchmove', onMove)
+            el.removeEventListener('touchend', onEnd)
+            el.removeEventListener('touchcancel', onEnd)
+        }
+    }, [intern])
+
     const handleLogout = () => {
+        clearInternCache(uuid)
         localStorage.removeItem('intern_uuid')
         router.push('/intern/login')
     }
@@ -341,7 +565,7 @@ export default function InternDashboard() {
         }
     }, [attendance])
 
-    if (loading || !intern) {
+    if (loading && !intern) {
         return (
             <div className="app">
                 <div className="intern-page">
@@ -360,8 +584,53 @@ export default function InternDashboard() {
         )
     }
 
+    if (!intern) {
+        return (
+            <div className="app">
+                <div className="intern-page">
+                    <div className="row-between mb-4">
+                        <Brand size={34} />
+                        <ThemeToggle />
+                    </div>
+                    <div className="card card-pad offline-empty">
+                        <IconWifiOff width={28} height={28} />
+                        <h1 className="title-lg">Can’t load your account</h1>
+                        <p className="sub">
+                            {isOffline
+                                ? 'You are offline. Connect to the internet once to save your pass on this phone.'
+                                : 'Something went wrong while loading your data. Please try again.'}
+                        </p>
+                        <div className="row gap-1 mt-3">
+                            <button type="button" className="btn btn-primary grow" onClick={() => loadProfile()} disabled={refreshing}>
+                                {refreshing ? <><span className="spinner" /> Trying…</> : 'Try again'}
+                            </button>
+                            <button type="button" className="btn btn-secondary" onClick={handleLogout}>Sign out</button>
+                        </div>
+                    </div>
+                    <InternNav value="qr" onChange={() => {}} inert />
+                </div>
+            </div>
+        )
+    }
+
     return (
-        <div className="app">
+        <div className="app" ref={pageRef}>
+            {(pull > 0 || refreshing) && (
+                <div
+                    className={`ptr-pill ${refreshing ? 'is-refreshing' : ''}`}
+                    style={{
+                        transform: `translate(-50%, ${refreshing ? 0 : Math.min(pull, 64) - 54}px)`,
+                        opacity: refreshing ? 1 : Math.min(1, pull / 36),
+                    }}
+                    role="status"
+                    aria-live="polite"
+                >
+                    {refreshing
+                        ? <span className="spinner" />
+                        : <IconRefresh width={15} height={15} style={{ transform: `rotate(${Math.round(pull * 3)}deg)` }} />}
+                    <span>{refreshing ? 'Refreshing…' : pull >= 64 ? 'Release to refresh' : 'Pull to refresh'}</span>
+                </div>
+            )}
             <div className="intern-page">
                 {/* Header */}
                 <header className="intern-top fade-up">
@@ -371,9 +640,29 @@ export default function InternDashboard() {
                         <span className="brand-sub">ISUFST · CICI</span>
                     </span>
                     <div className="row">
+                        <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => refreshAll()}
+                            disabled={refreshing}
+                            aria-label="Refresh data"
+                            title="Refresh"
+                        >
+                            <IconRefresh width={17} height={17} />
+                        </button>
                         <ThemeToggle />
                     </div>
                 </header>
+
+                {isOffline && (
+                    <div className="offline-banner" role="status">
+                        <IconWifiOff width={16} height={16} />
+                        <span>
+                            Offline · showing saved data
+                            {cacheSavedAt ? ` from ${new Date(cacheSavedAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' })}` : ''}
+                        </span>
+                    </div>
+                )}
 
                 {activeTab === 'qr' && (<> 
                 <div className="mb-3 intern-head">
@@ -398,6 +687,9 @@ export default function InternDashboard() {
 
                 {activeTab === 'qr' ? (
                     <div key="qr" className="stack gap-2 qr-panel">
+                        {/* Today's status */}
+                        <TodayCard attendance={attendance} />
+
                         {/* QR pass card */}
                         <div className="pass-card">
                             <div className="pass-watermark" aria-hidden="true"><BrandMark size={190} /></div>
