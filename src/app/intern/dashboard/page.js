@@ -21,7 +21,7 @@ import { NavPassIcon, NavLogbookIcon, NavProfileIcon } from '@/components/NavIco
 import {
     IconHistory, IconEdit, IconCalendar, IconLogout,
     IconChevronLeft, IconChevronRight, IconClock, IconEye, IconEyeOff,
-    IconRefresh, IconWifiOff,
+    IconRefresh, IconWifiOff, IconX,
 } from '@/components/Icons'
 
 const NAV_TABS = [
@@ -235,6 +235,7 @@ export default function InternDashboard() {
     const [attendance, setAttendance] = useState([])
     const [loading, setLoading] = useState(true)
     const [activeTab, setActiveTab] = useState('qr') // 'qr' | 'logs'
+    const [qrFullscreen, setQrFullscreen] = useState(false)
     const [filterType, setFilterType] = useState('month') // 'day', 'month', 'all'
     const [filterDate, setFilterDate] = useState('') // Daily filter for logbook
     const [filterMonth, setFilterMonth] = useState('')
@@ -484,6 +485,30 @@ export default function InternDashboard() {
         }
     }, [intern])
 
+    // Full-screen QR: lock the page, keep the screen awake and close on Escape.
+    useEffect(() => {
+        if (!qrFullscreen) return
+        let lock = null
+        const acquire = async () => {
+            try {
+                if ('wakeLock' in navigator) lock = await navigator.wakeLock.request('screen')
+            } catch { /* not supported */ }
+        }
+        acquire()
+        const onVisibility = () => { if (document.visibilityState === 'visible') acquire() }
+        const onKey = (e) => { if (e.key === 'Escape') setQrFullscreen(false) }
+        const prevOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        document.addEventListener('visibilitychange', onVisibility)
+        window.addEventListener('keydown', onKey)
+        return () => {
+            try { lock?.release?.() } catch { /* ignore */ }
+            document.body.style.overflow = prevOverflow
+            document.removeEventListener('visibilitychange', onVisibility)
+            window.removeEventListener('keydown', onKey)
+        }
+    }, [qrFullscreen])
+
     const handleLogout = () => {
         clearInternCache(uuid)
         localStorage.removeItem('intern_uuid')
@@ -640,16 +665,6 @@ export default function InternDashboard() {
                         <span className="brand-sub">ISUFST · CICI</span>
                     </span>
                     <div className="row">
-                        <button
-                            type="button"
-                            className="icon-btn"
-                            onClick={() => refreshAll()}
-                            disabled={refreshing}
-                            aria-label="Refresh data"
-                            title="Refresh"
-                        >
-                            <IconRefresh width={17} height={17} />
-                        </button>
                         <ThemeToggle />
                     </div>
                 </header>
@@ -703,9 +718,15 @@ export default function InternDashboard() {
                             <p className="pass-meta">@{intern?.username}</p>
                             <div className="pass-perf" aria-hidden="true" />
 
-                            <div className="qr-shell">
+                            <button
+                                type="button"
+                                className="qr-shell qr-shell-btn"
+                                onClick={() => setQrFullscreen(true)}
+                                aria-label="Show full-screen QR pass"
+                            >
                                 <QRCode value={uuid} size={172} level="H" bgColor="#ffffff" fgColor="#221018" />
-                            </div>
+                            </button>
+                            <p className="pass-enlarge-hint">Tap QR to enlarge</p>
 
                             <div className="row gap-1 mt-3">
                                 <button className="btn btn-secondary grow" style={{ background: 'rgba(255,255,255,0.07)', borderColor: 'rgba(241, 213, 155, 0.32)', color: '#FFF7E8' }} onClick={openEditModal}>
@@ -958,6 +979,38 @@ export default function InternDashboard() {
 
                 <InternNav value={activeTab} onChange={setActiveTab} />
             </div>
+
+            {qrFullscreen && (
+                <div className="qr-fullscreen" role="dialog" aria-modal="true" aria-label="QR pass full screen">
+                    <div className="qr-fullscreen-top">
+                        <div className="qr-fullscreen-brand">
+                            <BrandMark size={30} />
+                            <span className="brand-text">
+                                <span className="brand-name">OJT Pass</span>
+                                <span className="brand-sub">ISUFST · CICI</span>
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            className="icon-btn qr-fullscreen-close"
+                            onClick={() => setQrFullscreen(false)}
+                            aria-label="Close full-screen QR pass"
+                            autoFocus
+                        >
+                            <IconX width={18} height={18} />
+                        </button>
+                    </div>
+                    <div className="qr-fullscreen-body">
+                        <p className="qr-fullscreen-kicker">Intern pass</p>
+                        <h2 className="qr-fullscreen-name">{intern.full_name}</h2>
+                        <p className="qr-fullscreen-username">@{intern.username}</p>
+                        <div className="qr-fullscreen-code">
+                            <QRCode value={uuid} size={360} level="H" bgColor="#FFFFFF" fgColor="#000000" />
+                        </div>
+                        <p className="qr-fullscreen-hint">Scan to log</p>
+                    </div>
+                </div>
+            )}
 
             {/* Edit profile modal */}
             <Modal open={isEditModalOpen} onOpenChange={setIsEditModalOpen} eyebrow="Account" title="Edit profile" ariaLabel="Edit profile" centered>

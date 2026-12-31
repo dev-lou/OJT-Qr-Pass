@@ -15,6 +15,11 @@ import {
 import {
     getQueuedScans, addQueuedScan, migrateLegacyQueue, announceQueue, subscribeQueue,
 } from '@/utils/scanQueue'
+import { decodeQrText, decodeQrTextWithZxing, warmZxing } from '@/utils/qrScan'
+
+const SCAN_INTERVAL_MS = 80
+const ZXING_SIZE = 640
+const CODE_GAP_MS = 1200
 
 export default function AdminScanner() {
     const router = useRouter()
@@ -29,7 +34,8 @@ export default function AdminScanner() {
     const [settingsOpen, setSettingsOpen] = useState(false)
     const [scanAlert, setScanAlert] = useState(null)
     const scanAlertResolveRef = useRef(null)
-    const html5QrCodeRef = useRef(null)
+    const videoRef = useRef(null)
+    const scannerSessionRef = useRef(null)
     const processingRef = useRef(false)
     const debouncerRef = useRef(createScanDebouncer())
 
@@ -53,25 +59,46 @@ export default function AdminScanner() {
         } catch { return null }
     }, [])
 
-    const playSuccessSound = useCallback(() => {
+    // Tones are generated on the phone, so no sound files are needed.
+    const playTone = useCallback(async (tones, vibration) => {
         try {
-            const audio = new Audio('/success.mp3')
-            audio.volume = 0.6
-            audio.play().catch(e => console.error('Audio play failed:', e))
-        } catch (e) {
-            console.error('Audio error:', e)
-        }
-    }, [])
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                navigator.vibrate(vibration)
+            }
+        } catch { /* ignore */ }
+        try {
+            const ctx = await ensureAudioReady()
+            if (!ctx) return
+            const now = ctx.currentTime
+            tones.forEach(({ freq, start, duration, gain = 0.18, type = 'sine' }) => {
+                const osc = ctx.createOscillator()
+                const amp = ctx.createGain()
+                osc.type = type
+                osc.frequency.setValueAtTime(freq, now + start)
+                amp.gain.setValueAtTime(0.0001, now + start)
+                amp.gain.exponentialRampToValueAtTime(gain, now + start + 0.015)
+                amp.gain.exponentialRampToValueAtTime(0.0001, now + start + duration)
+                osc.connect(amp)
+                amp.connect(ctx.destination)
+                osc.start(now + start)
+                osc.stop(now + start + duration + 0.03)
+            })
+        } catch { /* ignore */ }
+    }, [ensureAudioReady])
+
+    const playSuccessSound = useCallback(() => {
+        playTone([
+            { freq: 880, start: 0, duration: 0.1, gain: 0.16 },
+            { freq: 1320, start: 0.1, duration: 0.16, gain: 0.2 },
+        ], [40])
+    }, [playTone])
 
     const playErrorSound = useCallback(() => {
-        try {
-            const audio = new Audio('/error.mp3')
-            audio.volume = 0.5
-            audio.play().catch(e => console.error('Audio play failed:', e))
-        } catch (e) {
-            console.error('Audio error:', e)
-        }
-    }, [])
+        playTone([
+            { freq: 260, start: 0, duration: 0.15, gain: 0.17, type: 'triangle' },
+            { freq: 190, start: 0.2, duration: 0.22, gain: 0.17, type: 'triangle' },
+        ], [90, 60, 90])
+    }, [playTone])
 
     // Auth guard
     useEffect(() => {
@@ -291,47 +318,238 @@ export default function AdminScanner() {
     useEffect(() => { handleScanRef.current = handleScan }, [handleScan])
 
     const startScanner = useCallback(async () => {
-        if (html5QrCodeRef.current) return
-        try {
-            const { Html5Qrcode } = await import('html5-qrcode')
-            const scanner = new Html5Qrcode('qr-reader')
-            html5QrCodeRef.current = scanner
+        if (scannerSessionRef.current) return
+        ensureAudioReady()
+        const video = videoRef.current
+        if (!video) return
 
-            // On phones, grow the preview to fill the free space above the bottom nav.
-            let aspectRatio = 1
-            const reader = document.getElementById('qr-reader')
-            if (reader && window.innerWidth <= 600) {
-                const width = reader.clientWidth || 350
-                const top = reader.getBoundingClientRect().top
-                const free = window.innerHeight - top - 96 - 96
-                const targetHeight = Math.min(Math.max(free, 260), 560)
-                aspectRatio = Math.max(0.6, Math.min(1, width / targetHeight))
+        const session = { stopped: false, stream: null, timer: null }
+        scannerSessionRef.current = session
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: {
+                    facingMode: { ideal: 'environment' },
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                    frameRate: { ideal: 30 },
+                },
+            })
+            if (session.stopped) {
+                stream.getTracks().forEach((track) => track.stop())
+                return
+            }
+            session.stream = stream
+            video.muted = true
+            video.srcObject = stream
+            await video.play().catch(() => {})
+            if (session.stopped) {
+                stream.getTracks().forEach((track) => track.stop())
+                video.srcObject = null
+                return
             }
 
-            await scanner.start(
-                { facingMode: 'environment' },
-                {
-                    fps: 10,
-                    aspectRatio,
-                },
-                (decodedText) => handleScanRef.current(decodedText),
-                () => {}
-            )
+            // Continuous focus and exposure keep a moving pass sharp.
+            stream
+                .getVideoTracks()[0]
+                ?.applyConstraints({
+                    advanced: [
+                        { focusMode: 'continuous' },
+                        { exposureMode: 'continuous' },
+                        { whiteBalanceMode: 'continuous' },
+                    ],
+                })
+                .catch(() => {})
+
+            warmZxing()
             setScanning(true)
+
+            const Detector = window.BarcodeDetector
+            let detector = null
+            try {
+                if (Detector) detector = new Detector({ formats: ['qr_code'] })
+            } catch {
+                detector = null
+            }
+
+            const probe = document.createElement('canvas')
+            probe.width = 64
+            probe.height = 36
+            const probeCtx = probe.getContext('2d', { willReadFrequently: true })
+            const canvas = document.createElement('canvas')
+            const zxCanvas = document.createElement('canvas')
+            zxCanvas.width = ZXING_SIZE
+            zxCanvas.height = ZXING_SIZE
+            const zxCtx = zxCanvas.getContext('2d', { willReadFrequently: true })
+
+            let busy = false
+            let attempt = 0
+            let torchOn = false
+            let darkTicks = 0
+            let brightTicks = 0
+            let exposure = 0
+            const seenAt = new Map()
+
+            const videoTrack = () => {
+                const current = videoRef.current
+                return current?.srcObject instanceof MediaStream ? current.srcObject.getVideoTracks()[0] : null
+            }
+
+            const setTorch = (on) => {
+                const track = videoTrack()
+                if (!track) return
+                torchOn = on
+                track
+                    .applyConstraints({ advanced: [{ torch: on }] })
+                    .catch(() => { torchOn = !on })
+            }
+
+            const luma = () => {
+                const current = videoRef.current
+                if (!probeCtx || !current || current.readyState < 2) return null
+                probeCtx.drawImage(current, 0, 0, probe.width, probe.height)
+                const pixels = probeCtx.getImageData(0, 0, probe.width, probe.height).data
+                let sum = 0
+                for (let i = 0; i < pixels.length; i += 4) {
+                    sum += (pixels[i] * 299 + pixels[i + 1] * 587 + pixels[i + 2] * 114) / 1000
+                }
+                return sum / (probe.width * probe.height)
+            }
+
+            const setExposure = (value, shortest = false) => {
+                if (!shortest && value === exposure) return
+                const track = videoTrack()
+                if (!track) return
+                const caps = track.getCapabilities?.()
+                const range = caps?.exposureCompensation
+                if (!range) return
+                const next = shortest ? range.min : Math.min(range.max, Math.max(range.min, value))
+                if (next === exposure) return
+                exposure = next
+                track
+                    .applyConstraints({ advanced: [{ exposureCompensation: next }] })
+                    .catch(() => { exposure = 0 })
+            }
+
+            const run = async () => {
+                if (session.stopped || busy || processingRef.current) return
+                const currentVideo = videoRef.current
+                if (!currentVideo || currentVideo.readyState < 2 || !currentVideo.videoWidth) return
+
+                busy = true
+                try {
+                    const width = 720
+                    const height = Math.round((currentVideo.videoHeight / currentVideo.videoWidth) * width)
+                    if (canvas.width !== width || canvas.height !== height) {
+                        canvas.width = width
+                        canvas.height = height
+                    }
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+                    if (!ctx) return
+                    ctx.drawImage(currentVideo, 0, 0, width, height)
+                    attempt += 1
+
+                    // Auto light: torch in the dark, shorter exposure for glare.
+                    if (attempt % 5 === 1) {
+                        const caps = videoTrack()?.getCapabilities?.()
+                        const brightness = luma()
+                        if (brightness !== null) {
+                            if (brightness > 190) {
+                                brightTicks = 12
+                                darkTicks = 0
+                                setExposure(-4, true)
+                                if (torchOn) setTorch(false)
+                            } else if (brightness < 60) {
+                                darkTicks += 1
+                                brightTicks = 0
+                                setExposure(1)
+                                if (!torchOn && darkTicks >= 3 && caps?.torch) setTorch(true)
+                            } else if (torchOn && brightness > 130 && ++brightTicks >= 6) {
+                                setTorch(false)
+                                brightTicks = 0
+                            } else if (brightTicks > 0) {
+                                brightTicks -= 1
+                                darkTicks = 0
+                                if (brightTicks === 0) setExposure(0)
+                            } else {
+                                darkTicks = 0
+                            }
+                        }
+                    }
+
+                    let raw = null
+
+                    // 1. Browser native reader (fastest where supported).
+                    if (detector) {
+                        try {
+                            const found = await detector.detect(currentVideo)
+                            raw = found.find((hit) => hit.rawValue)?.rawValue ?? null
+                        } catch {
+                            detector = null
+                        }
+                    }
+
+                    if (session.stopped || processingRef.current) return
+
+                    const deep = attempt % 4 === 1
+
+                    // 2. jsQR quick pass on the whole frame.
+                    if (!raw) raw = decodeQrText(canvas, false)
+
+                    // 3. ZXing in WebAssembly on the centre square.
+                    if (!raw && zxCtx) {
+                        const side = Math.round(Math.min(currentVideo.videoWidth, currentVideo.videoHeight) * 0.62)
+                        const cx = Math.round((currentVideo.videoWidth - side) / 2)
+                        const cy = Math.round((currentVideo.videoHeight - side) / 2)
+                        zxCtx.drawImage(currentVideo, cx, cy, side, side, 0, 0, ZXING_SIZE, ZXING_SIZE)
+                        raw = await decodeQrTextWithZxing(
+                            zxCtx.getImageData(0, 0, ZXING_SIZE, ZXING_SIZE),
+                        )
+                    }
+
+                    // 4. jsQR deep clean-up pass every fourth try.
+                    if (!raw && deep && !session.stopped && !processingRef.current) {
+                        raw = decodeQrText(canvas, true)
+                    }
+
+                    if (!raw) return
+                    const text = raw.trim()
+                    if (!text) return
+
+                    // A pass that stays in front of the camera is one read.
+                    const at = performance.now()
+                    const lastSeen = seenAt.get(text) ?? 0
+                    seenAt.set(text, at)
+                    if (at - lastSeen > CODE_GAP_MS) void handleScanRef.current(text)
+                } finally {
+                    busy = false
+                }
+            }
+
+            session.timer = window.setInterval(() => void run(), SCAN_INTERVAL_MS)
         } catch (err) {
             console.error('Camera error:', err)
+            try { session.stream?.getTracks().forEach((track) => track.stop()) } catch { /* ignore */ }
+            if (videoRef.current) videoRef.current.srcObject = null
+            if (scannerSessionRef.current === session) scannerSessionRef.current = null
             setScanning(false)
             Swal.fire({ ...swalTheme, title: 'Camera unavailable', text: 'Allow camera access, then try again.', icon: 'error' })
         }
-    }, [])
+    }, [ensureAudioReady])
 
-    const stopScanner = useCallback(async () => {
-        if (!html5QrCodeRef.current) return
-        try {
-            await html5QrCodeRef.current.stop()
-            html5QrCodeRef.current.clear()
-        } catch (e) { /* ignore */ }
-        html5QrCodeRef.current = null
+    const stopScanner = useCallback(() => {
+        const session = scannerSessionRef.current
+        if (!session) return
+        scannerSessionRef.current = null
+        session.stopped = true
+        if (session.timer) window.clearInterval(session.timer)
+        try { session.stream?.getTracks().forEach((track) => track.stop()) } catch { /* ignore */ }
+        const video = videoRef.current
+        if (video) {
+            try { video.pause() } catch { /* ignore */ }
+            video.srcObject = null
+        }
         setScanning(false)
     }, [])
 
@@ -404,7 +622,9 @@ export default function AdminScanner() {
                 {/* Scanner stage */}
                 <section className="card scan-stage fade-up d2">
                     <div className="scan-view-wrap">
-                        <div id="qr-reader" className="scan-view" />
+                        <div className={`scan-view ${scanning ? 'is-live' : ''}`}>
+                            <video ref={videoRef} className="scan-video" playsInline muted aria-label="Camera preview" />
+                        </div>
                         {scanning && <div className="scan-overlay" aria-hidden="true"><span className="scan-laser" /></div>}
                     </div>
                     {!scanning && (

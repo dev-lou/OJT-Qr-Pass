@@ -5,7 +5,6 @@ import Swal from 'sweetalert2'
 import { supabase } from '@/lib/supabase-browser'
 import { calculateTotalOjtHours, formatHours } from '@/utils/time'
 import { confirmDeleteAlert, swalTheme } from '@/utils/swal-configs'
-import ManageAttendanceModal from '@/components/ManageAttendanceModal'
 import UndoToast from '@/components/UndoToast'
 import { toast } from '@/components/Toast'
 import AdminShell from '@/components/AdminShell'
@@ -24,8 +23,6 @@ export default function AdminInterns() {
     const [currentPage, setCurrentPage] = useState(1)
     const ITEMS_PER_PAGE = 10
 
-    const [managingAttendanceIntern, setManagingAttendanceIntern] = useState(null)
-    const openedFromQueryRef = useRef(false)
 
     // Auth check
     useEffect(() => {
@@ -88,31 +85,6 @@ export default function AdminInterns() {
 
     useEffect(() => { fetchInterns() }, [fetchInterns])
 
-    // Global search lands here with ?intern=<id>; open that intern's logs once.
-    useEffect(() => {
-        if (loading || openedFromQueryRef.current) return
-        const params = new URLSearchParams(window.location.search)
-        const targetId = params.get('intern')
-        if (!targetId) return
-        openedFromQueryRef.current = true
-        const target = interns.find(i => String(i.id) === targetId)
-        params.delete('intern')
-        const qs = params.toString()
-        window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''))
-        if (target) setManagingAttendanceIntern(target)
-    }, [interns, loading])
-
-    // Global search used while already on this page: open logs without a reload.
-    useEffect(() => {
-        const onOpenIntern = (event) => {
-            const detail = event.detail
-            if (!detail?.id) return
-            const full = interns.find(i => i.id === detail.id)
-            setManagingAttendanceIntern(full || detail)
-        }
-        window.addEventListener('ojt-open-intern', onOpenIntern)
-        return () => window.removeEventListener('ojt-open-intern', onOpenIntern)
-    }, [interns])
 
     const restoreIntern = useCallback((intern) => {
         setInterns((prev) => {
@@ -264,7 +236,16 @@ export default function AdminInterns() {
 
                                         <div className="intern-main">
                                             <div className="intern-name-line">
-                                                <h3 className="intern-name">{intern.full_name}</h3>
+                                                <h3 className="intern-name">
+                                                    <button
+                                                        type="button"
+                                                        className="intern-name-link"
+                                                        onClick={() => router.push(`/admin/interns/${intern.id}`)}
+                                                        title="Open intern profile"
+                                                    >
+                                                        {intern.full_name}
+                                                    </button>
+                                                </h3>
                                                 {intern.progressPercent >= 100 && (
                                                     <span className="intern-done"><IconCheck width={11} height={11} /> Complete</span>
                                                 )}
@@ -284,7 +265,7 @@ export default function AdminInterns() {
                                             <button
                                                 type="button"
                                                 className="btn btn-secondary btn-sm intern-act"
-                                                onClick={() => setManagingAttendanceIntern(intern)}
+                                                onClick={() => router.push(`/admin/interns/${intern.id}`)}
                                                 aria-label={`View logs for ${intern.full_name}`}
                                                 title="Logs"
                                             >
@@ -326,12 +307,6 @@ export default function AdminInterns() {
                     </>
                 )}
             </div>
-
-            <ManageAttendanceModal
-                intern={managingAttendanceIntern}
-                onClose={() => setManagingAttendanceIntern(null)}
-                onRefresh={() => fetchInterns()}
-            />
 
             <UndoToast
                 toastKey={pendingDelete?.key}

@@ -10,7 +10,7 @@ import TimePicker from './TimePicker'
 import { toast } from './Toast'
 import UndoToast from './UndoToast'
 
-export default function ManageAttendanceModal({ intern, onClose, onRefresh }) {
+export default function ManageAttendanceModal({ intern, initialDate, onClose, onRefresh }) {
     const [selectedDate, setSelectedDate] = useState('')
     const [loading, setLoading] = useState(true)
 
@@ -42,12 +42,12 @@ export default function ManageAttendanceModal({ intern, onClose, onRefresh }) {
         }
     }, [])
 
-    // Initialize with today's date in Manila time
+    // Initialize with the chosen date, or today in Manila time
     useEffect(() => {
         if (!intern) return
         const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
-        setSelectedDate(today)
-    }, [intern])
+        setSelectedDate(initialDate || today)
+    }, [intern, initialDate])
 
     // Fetch records when the date changes
     useEffect(() => {

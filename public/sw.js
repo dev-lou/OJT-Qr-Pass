@@ -102,6 +102,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/icons/') ||
     url.pathname === '/icon.svg' ||
+    url.pathname === '/zxing_reader.wasm' ||
     url.pathname === '/manifest.webmanifest'
   ) {
     event.respondWith(

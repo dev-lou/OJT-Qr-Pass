@@ -135,15 +135,11 @@ export default function AdminShell({ active, title, subtitle, actions, children,
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [openSearch])
 
-  const openInternLogs = (intern) => {
+  const openInternProfile = (intern) => {
     setSearchOpen(false)
     setSearchQuery('')
-    if (pathname === '/admin/interns') {
-      window.dispatchEvent(new CustomEvent('ojt-open-intern', { detail: intern }))
-      return
-    }
     setPendingPath('/admin/interns')
-    router.push(`/admin/interns?intern=${encodeURIComponent(intern.id)}`)
+    router.push(`/admin/interns/${encodeURIComponent(intern.id)}`)
   }
 
   const searchTerm = searchQuery.trim().toLowerCase()
@@ -346,7 +342,7 @@ export default function AdminShell({ active, title, subtitle, actions, children,
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && searchShown[0]) {
                   e.preventDefault()
-                  openInternLogs(searchShown[0])
+                  openInternProfile(searchShown[0])
                 }
               }}
               aria-label="Search interns by name or username"
@@ -371,7 +367,7 @@ export default function AdminShell({ active, title, subtitle, actions, children,
                     key={intern.id}
                     type="button"
                     className="admin-search-row"
-                    onClick={() => openInternLogs(intern)}
+                    onClick={() => openInternProfile(intern)}
                   >
                     <span className="intern-avatar" aria-hidden="true">{initials}</span>
                     <span className="admin-search-copy">
